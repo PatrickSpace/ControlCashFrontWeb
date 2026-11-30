@@ -537,6 +537,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../utils/moneyFormatter.js'
 import { computed, onMounted } from 'vue'
 
 import { useAccountsStore } from '../stores/accounts'
@@ -850,9 +851,7 @@ onMounted(() => {
   transactionsStore.fetchAll()
 })
 
-function formatMoney(value) {
-  return `S/. ${Number(value || 0).toFixed(2)}`
-}
+
 
 function getDaysToCardDay(dayOfMonth) {
   const safeDay = Math.min(Math.max(Number(dayOfMonth || 1), 1), 31)

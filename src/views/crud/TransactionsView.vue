@@ -336,6 +336,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../../utils/moneyFormatter.js'
 import { computed, onMounted, ref } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
@@ -634,9 +635,7 @@ function getCompatibleCategoryId(transactionType, categoryId) {
   return category && getCategoryType(category) === transactionType ? categoryId : null
 }
 
-function formatMoney(value) {
-  return `S/. ${Number(value || 0).toFixed(2)}`
-}
+
 
 function formatRow(transaction) {
   return {

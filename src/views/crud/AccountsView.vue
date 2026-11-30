@@ -15,6 +15,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../../utils/moneyFormatter.js'
 import { computed, onMounted } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
@@ -117,9 +118,7 @@ onMounted(() => {
   transactionsStore.fetchAll()
 })
 
-function formatMoney(value) {
-  return `S/. ${Number(value || 0).toFixed(2)}`
-}
+
 
 function getAccountBalance(account) {
   return transactionsStore.items.reduce((balance, transaction) => {

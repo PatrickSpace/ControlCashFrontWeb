@@ -18,6 +18,7 @@
 </template>
 
 <script setup>
+import { formatMoney, formatMoneyAmount } from '../../utils/moneyFormatter.js'
 import { computed } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
@@ -98,7 +99,7 @@ const fields = [
     label: 'Importe mensualizado',
     prefix: 'S/.',
     computedValue: (form) =>
-      calculateRecurringExpenseMonthlyAmount(form.amount, form.frequency).toFixed(2),
+      formatMoneyAmount(calculateRecurringExpenseMonthlyAmount(form.amount, form.frequency)),
     hint: 'Importe multiplicado por el prorrateo.',
     md: 6,
   },
@@ -164,14 +165,6 @@ function getMonthlyAmount(expense) {
   return calculateRecurringExpenseMonthlyAmount(expense.amount, expense.frequency)
 }
 
-function formatMoney(value) {
-  return new Intl.NumberFormat('es-PE', {
-    currency: 'PEN',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    style: 'currency',
-  }).format(Number(value || 0))
-}
 
 function formatProration(value) {
   const proration = Number(value || 0)

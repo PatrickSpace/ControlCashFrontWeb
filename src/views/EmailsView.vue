@@ -509,6 +509,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../utils/moneyFormatter.js'
 import { computed, onMounted, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 
@@ -781,10 +782,7 @@ function formatTransactionDate(transaction) {
 
 function formatAmount(transaction) {
   const currency = transaction?.currency === 'USD' ? 'USD' : 'PEN'
-  return new Intl.NumberFormat('es-PE', {
-    style: 'currency',
-    currency,
-  }).format(Number(transaction?.amount || 0))
+  return formatMoney(transaction?.amount, currency)
 }
 
 function getStatusPresentation(status) {

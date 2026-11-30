@@ -144,6 +144,7 @@
 </template>
 
 <script setup>
+import { formatMoney } from '../../utils/moneyFormatter.js'
 import { computed, onMounted } from 'vue'
 
 import PeriodControls from '../../components/PeriodControls.vue'
@@ -253,9 +254,7 @@ onMounted(() => {
   transactionsStore.fetchAll()
 })
 
-function formatMoney(value) {
-  return `S/. ${Number(value || 0).toFixed(2)}`
-}
+
 
 function getCategoryName(categoryId) {
   return categoriesStore.items.find((category) => category.id === categoryId)?.name || 'Sin categoría'

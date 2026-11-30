@@ -15,7 +15,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
 import { useAccountsStore } from '../../stores/accounts'
@@ -113,13 +113,8 @@ const totals = computed(() => ({
 }))
 
 onMounted(() => {
-  cardsStore.subscribeRealtime()
-  transactionsStore.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  cardsStore.stopRealtime()
-  transactionsStore.stopRealtime()
+  cardsStore.fetchAll()
+  transactionsStore.fetchAll()
 })
 
 function formatMoney(value) {

@@ -16,5 +16,10 @@ const authErrorMessages = {
 }
 
 export function getAuthErrorMessage(error) {
+  // Auth wraps errors from blocking functions in auth/internal-error.
+  if (error?.message?.includes('REGISTRATION_EMAIL_NOT_ALLOWED')) {
+    return 'Este correo no está autorizado para crear una cuenta. Solicita acceso al administrador.'
+  }
+
   return authErrorMessages[error?.code] || 'No pudimos completar la operación. Inténtalo nuevamente.'
 }

@@ -305,7 +305,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 
 import { useNotificationStore } from '../../stores/notifications'
@@ -492,11 +492,7 @@ function getComputedFieldValue(field) {
 }
 
 onMounted(() => {
-  props.store.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  props.store.stopRealtime()
+  props.store.fetchAll()
 })
 
 watch(

@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { initializeFirestore } from 'firebase/firestore'
+import { getFirestore } from 'firebase/firestore/lite'
 import { getFunctions } from 'firebase/functions'
 
 const firebaseConfig = {
@@ -22,9 +22,7 @@ if (missingKeys.length > 0) {
 
 export const firebaseApp = initializeApp(firebaseConfig)
 export const auth = getAuth(firebaseApp)
-export const db = initializeFirestore(firebaseApp, {
-  experimentalAutoDetectLongPolling: true,
-})
+export const db = getFirestore(firebaseApp)
 export const functions = getFunctions(
   firebaseApp,
   import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1',

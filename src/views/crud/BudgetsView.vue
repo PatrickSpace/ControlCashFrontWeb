@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
 import { useBudgetsStore } from '../../stores/budgets'
@@ -94,11 +94,7 @@ const fields = computed(() => [
 ])
 
 onMounted(() => {
-  categoriesStore.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  categoriesStore.stopRealtime()
+  categoriesStore.fetchAll()
 })
 
 function formatMoney(value) {

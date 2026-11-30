@@ -1,5 +1,92 @@
-# Vue 3 + Vite
+# ControlCash Web y Firebase Functions
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Este repositorio contiene el frontend web de ControlCash y el backend basado en
+Firebase Functions.
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## Estructura
+
+```text
+Front/
+├── src/                 Aplicación web Vue 3
+├── functions/           Firebase Functions y pruebas del importador de Gmail
+├── docs/                Documentación funcional y especificaciones
+├── firebase.json        Configuración de Firebase
+├── .firebaserc          Alias local del proyecto Firebase
+└── package.json         Scripts y dependencias del frontend
+```
+
+## Frontend web
+
+El frontend utiliza Vue 3 y Vite. La pestaña **Correos** permite autorizar Gmail,
+consultar una ventana movil de 1 a 60 dias, configurar reglas de filtrado por
+usuario, previsualizar la categoria del gasto y revisar el HTML de cada correo
+en un iframe aislado. En **Configuración > Categorías de correos** se definen
+coincidencias deterministas por comercio; si ninguna coincide, se selecciona
+la categoría manualmente. Los servicios externos de IA están desactivados.
+
+Comandos habituales:
+
+```bash
+npm install
+npm run dev
+npm run build
+```
+
+Consulta `package.json` para conocer todos los scripts disponibles.
+
+## Firebase Functions
+
+El código está en [functions/](functions/) y tiene su propia documentación en
+[functions/README.md](functions/README.md).
+
+Entre las funciones disponibles se encuentran:
+
+```text
+validateRegistrationEmail
+getGmailEmails
+getGmailEmailHtml
+importGmailCreditCardTransactions
+importGmailExpenseTransactions
+```
+
+Las Functions `helloControlCash` y `createTransactionFromAudio` fueron retiradas
+del codigo y del entorno remoto.
+
+## Firestore
+
+Los datos de cada usuario se almacenan debajo de:
+
+```text
+users/{uid}/accounts
+users/{uid}/cards
+users/{uid}/categories
+users/{uid}/transactions
+users/{uid}/budgets
+users/{uid}/gmailFilterRules
+users/{uid}/gmailCategoryRules
+```
+
+Las transacciones importadas por Gmail conservan `gmailMessageId` y utilizan un
+documento determinista para mantener la escritura idempotente.
+
+La aplicación web usa Firestore Lite y realiza lecturas puntuales al abrir cada
+pantalla. No utiliza `onSnapshot` ni listeners en tiempo real. El botón
+**Actualizar data** de la barra superior vuelve a consultar manualmente todas
+las colecciones del usuario.
+
+## Seguridad
+
+- Las cuentas nuevas requieren un correo habilitado en `registrationAllowlist`.
+  La restricción se aplica en el servidor al registrarse con correo o Google;
+  los inicios de sesión de cuentas existentes no consultan esa lista. Consulta
+  la [configuración y activación](docs/registration-access.md).
+- No versionar access tokens, credenciales ni secretos OAuth.
+- Los access tokens de Gmail llegan desde la sesión activa de iOS.
+- Toda callable debe validar `request.auth`.
+- No registrar tokens ni cuerpos completos de emails.
+- No usar datos reales de Firestore en pruebas automatizadas.
+
+## Documentación adicional
+
+- [Especificación de iOS](docs/ios-controlcash-spec.md)
+- [Firebase Functions](functions/README.md)

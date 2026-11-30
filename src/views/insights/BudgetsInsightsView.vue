@@ -1,6 +1,6 @@
 <template>
   <v-container class="controlcash-page-container controlcash-insight-page pa-4 pa-md-8" fluid>
-    <v-row align="center" class="mb-4" dense>
+    <v-row align="center" class="mb-4" density="comfortable">
       <v-col cols="12" md="7">
         <div class="d-flex align-center ga-3">
           <v-avatar color="primary" rounded="lg" size="44">
@@ -24,7 +24,7 @@
       </v-col>
     </v-row>
 
-    <v-row dense>
+    <v-row density="comfortable">
       <v-col v-for="metric in metrics" :key="metric.title" cols="12" md="6" xl="3">
         <v-card class="controlcash-panel controlcash-metric fill-height" elevation="0">
           <v-card-text class="pa-5">
@@ -46,7 +46,7 @@
       </v-col>
     </v-row>
 
-    <v-row class="mt-2" dense>
+    <v-row class="mt-2" density="comfortable">
       <v-col cols="12" lg="5">
         <v-card class="controlcash-panel fill-height" elevation="0">
           <v-card-title class="controlcash-card-title px-5 py-4">
@@ -102,7 +102,7 @@
       </v-col>
     </v-row>
 
-    <v-row class="mt-2" dense>
+    <v-row class="mt-2" density="comfortable">
       <v-col cols="12">
         <v-card class="controlcash-panel" elevation="0">
           <v-card-title class="controlcash-card-title px-5 py-4">
@@ -144,7 +144,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 
 import PeriodControls from '../../components/PeriodControls.vue'
 import { getPeriodKey, usePeriodFilter } from '../../composables/usePeriodFilter'
@@ -248,15 +248,9 @@ const metrics = computed(() => [
 ])
 
 onMounted(() => {
-  budgetsStore.subscribeRealtime()
-  categoriesStore.subscribeRealtime()
-  transactionsStore.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  budgetsStore.stopRealtime()
-  categoriesStore.stopRealtime()
-  transactionsStore.stopRealtime()
+  budgetsStore.fetchAll()
+  categoriesStore.fetchAll()
+  transactionsStore.fetchAll()
 })
 
 function formatMoney(value) {

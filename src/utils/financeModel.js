@@ -4,6 +4,8 @@ export const COLLECTIONS = Object.freeze({
   CATEGORIES: 'categories',
   TRANSACTIONS: 'transactions',
   BUDGETS: 'budgets',
+  GMAIL_CATEGORY_RULES: 'gmailCategoryRules',
+  GMAIL_FILTER_RULES: 'gmailFilterRules',
   RECURRING_EXPENSES: 'recurringExpenses',
 })
 

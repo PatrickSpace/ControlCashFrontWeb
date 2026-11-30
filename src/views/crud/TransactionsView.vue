@@ -1,4 +1,5 @@
 <template>
+  <div class="controlcash-transactions-view">
   <CrudPage
     empty-icon="mdi-swap-horizontal"
     :empty-text="emptyTransactionsText"
@@ -14,7 +15,7 @@
     title="Transacciones"
   >
     <template #filters>
-      <v-row align="center" dense>
+      <v-row align="center" density="comfortable">
         <v-col cols="12" md="6" lg="3">
           <v-select
             v-model="selectedAccountId"
@@ -331,10 +332,11 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
+  </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
 import { useAccountsStore } from '../../stores/accounts'
@@ -592,15 +594,9 @@ const deleteCardLabel = computed(
 const deleteMonthLabel = computed(() => deleteMonth.value || 'el mes seleccionado')
 
 onMounted(() => {
-  accountsStore.subscribeRealtime()
-  cardsStore.subscribeRealtime()
-  categoriesStore.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  accountsStore.stopRealtime()
-  cardsStore.stopRealtime()
-  categoriesStore.stopRealtime()
+  accountsStore.fetchAll()
+  cardsStore.fetchAll()
+  categoriesStore.fetchAll()
 })
 
 function findName(items, id, fallback = '-') {

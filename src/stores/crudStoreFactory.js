@@ -6,9 +6,6 @@ export function createCrudStoreState(service) {
   const items = ref([])
   const loading = ref(false)
   const error = ref('')
-  const realtimeActive = ref(false)
-
-  let realtimeUnsubscribe = null
 
   const count = computed(() => items.value.length)
 
@@ -34,54 +31,19 @@ export function createCrudStoreState(service) {
     }
   }
 
+  async function reloadItems(options) {
+    items.value = await service.list(options)
+    return items.value
+  }
+
   async function fetchAll(options) {
-    return runAction(async () => {
-      items.value = await service.list(options)
-      return items.value
-    })
-  }
-
-  function subscribeRealtime(options) {
-    stopRealtime()
-    loading.value = true
-    clearError()
-
-    realtimeUnsubscribe = service.subscribe(
-      (nextItems) => {
-        items.value = nextItems
-        loading.value = false
-        realtimeActive.value = true
-      },
-      (subscriptionError) => {
-        error.value = getFirestoreErrorMessage(subscriptionError)
-        loading.value = false
-        realtimeActive.value = false
-      },
-      options,
-    )
-
-    return realtimeUnsubscribe
-  }
-
-  function stopRealtime() {
-    if (realtimeUnsubscribe) {
-      realtimeUnsubscribe()
-      realtimeUnsubscribe = null
-    }
-
-    realtimeActive.value = false
-  }
-
-  async function refreshWhenStatic() {
-    if (!realtimeActive.value) {
-      await fetchAll()
-    }
+    return runAction(() => reloadItems(options))
   }
 
   async function createItem(payload, options) {
     return runAction(async () => {
       const documentId = await service.create(payload, options)
-      await refreshWhenStatic()
+      await reloadItems(options)
       return documentId
     })
   }
@@ -89,7 +51,7 @@ export function createCrudStoreState(service) {
   async function updateItem(documentId, payload, options) {
     return runAction(async () => {
       await service.update(documentId, payload, options)
-      await refreshWhenStatic()
+      await reloadItems(options)
       return documentId
     })
   }
@@ -97,7 +59,7 @@ export function createCrudStoreState(service) {
   async function removeItem(documentId, options) {
     return runAction(async () => {
       await service.remove(documentId, options)
-      await refreshWhenStatic()
+      await reloadItems(options)
       return documentId
     })
   }
@@ -107,7 +69,6 @@ export function createCrudStoreState(service) {
   }
 
   function clear() {
-    stopRealtime()
     items.value = []
     loading.value = false
     clearError()
@@ -118,10 +79,7 @@ export function createCrudStoreState(service) {
     count,
     loading,
     error,
-    realtimeActive,
     fetchAll,
-    subscribeRealtime,
-    stopRealtime,
     createItem,
     updateItem,
     removeItem,

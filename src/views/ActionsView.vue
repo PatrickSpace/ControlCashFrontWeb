@@ -1,6 +1,6 @@
 <template>
   <v-container class="controlcash-page-container controlcash-actions-page pa-4 pa-md-8" fluid>
-    <v-row align="center" class="mb-4" dense>
+    <v-row align="center" class="mb-4" density="comfortable">
       <v-col cols="12" md="7">
         <div class="d-flex align-center ga-3">
           <v-avatar color="primary" rounded="lg" size="44">
@@ -29,7 +29,7 @@
       </v-col>
     </v-row>
 
-    <v-row class="mb-2" dense>
+    <v-row class="mb-2" density="comfortable">
       <v-col cols="12">
         <v-chip-group v-model="selectedGroup" mandatory selected-class="text-primary">
           <v-chip
@@ -44,7 +44,7 @@
       </v-col>
     </v-row>
 
-    <v-row dense>
+    <v-row density="comfortable">
       <v-col
         v-for="action in filteredActions"
         :key="action.id"
@@ -348,7 +348,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 
 import { useAccountsStore } from '../stores/accounts'
@@ -599,15 +599,9 @@ const shouldShowImportAccount = computed(
 )
 
 onMounted(() => {
-  accountsStore.subscribeRealtime()
-  cardsStore.subscribeRealtime()
-  categoriesStore.subscribeRealtime()
-})
-
-onBeforeUnmount(() => {
-  accountsStore.stopRealtime()
-  cardsStore.stopRealtime()
-  categoriesStore.stopRealtime()
+  accountsStore.fetchAll()
+  cardsStore.fetchAll()
+  categoriesStore.fetchAll()
 })
 
 function openAction(action) {

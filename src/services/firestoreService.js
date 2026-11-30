@@ -5,10 +5,9 @@ import {
   doc,
   getDoc,
   getDocs,
-  onSnapshot,
   serverTimestamp,
   updateDoc,
-} from 'firebase/firestore'
+} from 'firebase/firestore/lite'
 
 import { auth, db } from '../firebase'
 
@@ -97,16 +96,4 @@ export async function listUserDocuments(collectionName, options = {}) {
   const querySnapshot = await getDocs(collectionRef)
 
   return querySnapshot.docs.map(mapDocument)
-}
-
-export function subscribeUserDocuments(collectionName, onData, onError, options = {}) {
-  const collectionRef = getUserCollectionRef(collectionName, options.userId)
-
-  return onSnapshot(
-    collectionRef,
-    (querySnapshot) => {
-      onData(querySnapshot.docs.map(mapDocument))
-    },
-    onError,
-  )
 }

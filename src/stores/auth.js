@@ -11,20 +11,28 @@ import {
 } from 'firebase/auth'
 
 import { auth } from '../firebase'
+import {
+  connectGmail,
+  disconnectGmail as disconnectGmailConnection,
+  getGmailConnectionStatus,
+  requestGmailAuthorizationCode,
+} from '../services/gmailConnectionService'
 import { getAuthErrorMessage } from '../utils/authErrors'
 
 let authReadyPromise
-const gmailAccessTokenStorageKey = 'controlcash.gmailAccessToken'
 const googleProvider = new GoogleAuthProvider()
-googleProvider.addScope('https://www.googleapis.com/auth/gmail.readonly')
-googleProvider.setCustomParameters({
-  include_granted_scopes: 'true',
-  prompt: 'select_account',
-})
+
+if (typeof window !== 'undefined') {
+  window.localStorage.removeItem('controlcash.gmailAccessToken')
+}
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
-  const gmailAccessToken = ref(getStoredGmailAccessToken())
+  const gmailConnected = ref(false)
+  const gmailConnectionEmail = ref('')
+  const gmailConnectionInitialized = ref(false)
+  const gmailConnectionLoading = ref(false)
+  const googleOAuthClientId = ref('')
   const initialized = ref(false)
   const loading = ref(false)
   const error = ref('')
@@ -94,8 +102,7 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = ''
 
     try {
-      const credential = await signInWithPopup(auth, googleProvider)
-      rememberGmailAccessToken(credential)
+      await signInWithPopup(auth, googleProvider)
     } catch (authError) {
       error.value = getAuthErrorMessage(authError)
       throw authError
@@ -109,7 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = ''
 
     try {
-      clearGmailAccessToken()
+      resetGmailConnection()
       await signOut(auth)
     } catch (authError) {
       error.value = getAuthErrorMessage(authError)
@@ -119,26 +126,103 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function rememberGmailAccessToken(authResult) {
-    const credential = GoogleAuthProvider.credentialFromResult(authResult)
-    const accessToken = credential?.accessToken
-
-    if (!accessToken) {
-      return
+  async function refreshGmailConnection() {
+    if (!auth.currentUser) {
+      resetGmailConnection()
+      gmailConnectionInitialized.value = true
+      return false
     }
 
-    gmailAccessToken.value = accessToken
-    localStorage.setItem(gmailAccessTokenStorageKey, accessToken)
+    gmailConnectionLoading.value = true
+
+    try {
+      const status = await getGmailConnectionStatus()
+      applyGmailConnection(status)
+      googleOAuthClientId.value = status.clientId || ''
+      return gmailConnected.value
+    } catch (connectionError) {
+      resetGmailConnection()
+      error.value = getGmailErrorMessage(connectionError)
+      throw connectionError
+    } finally {
+      gmailConnectionInitialized.value = true
+      gmailConnectionLoading.value = false
+    }
   }
 
-  function clearGmailAccessToken() {
-    gmailAccessToken.value = ''
-    localStorage.removeItem(gmailAccessTokenStorageKey)
+  async function authorizeGmail() {
+    if (!auth.currentUser) {
+      throw new Error('Debes iniciar sesión antes de conectar Gmail.')
+    }
+
+    gmailConnectionLoading.value = true
+    error.value = ''
+
+    try {
+      if (!googleOAuthClientId.value) {
+        const status = await getGmailConnectionStatus()
+        googleOAuthClientId.value = status.clientId || ''
+      }
+
+      const code = await requestGmailAuthorizationCode({
+        clientId: googleOAuthClientId.value,
+        loginHint: auth.currentUser.email,
+      })
+      const connection = await connectGmail({
+        code,
+        redirectUri: window.location.origin,
+      })
+      applyGmailConnection(connection)
+      gmailConnectionInitialized.value = true
+      return connection
+    } catch (connectionError) {
+      error.value = getGmailErrorMessage(connectionError)
+      throw connectionError
+    } finally {
+      gmailConnectionLoading.value = false
+    }
+  }
+
+  async function disconnectGmail() {
+    gmailConnectionLoading.value = true
+    error.value = ''
+
+    try {
+      await disconnectGmailConnection()
+      resetGmailConnection()
+      gmailConnectionInitialized.value = true
+    } catch (connectionError) {
+      error.value = getGmailErrorMessage(connectionError)
+      throw connectionError
+    } finally {
+      gmailConnectionLoading.value = false
+    }
+  }
+
+  function requireGmailReauthorization() {
+    gmailConnected.value = false
+    gmailConnectionEmail.value = ''
+    gmailConnectionInitialized.value = true
+  }
+
+  function applyGmailConnection(connection) {
+    gmailConnected.value = Boolean(connection?.connected)
+    gmailConnectionEmail.value = connection?.email || ''
+  }
+
+  function resetGmailConnection() {
+    gmailConnected.value = false
+    gmailConnectionEmail.value = ''
+    googleOAuthClientId.value = ''
+    gmailConnectionInitialized.value = false
   }
 
   return {
     user,
-    gmailAccessToken,
+    gmailConnected,
+    gmailConnectionEmail,
+    gmailConnectionInitialized,
+    gmailConnectionLoading,
     initialized,
     loading,
     error,
@@ -149,10 +233,14 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     loginWithGoogle,
     logout,
-    clearGmailAccessToken,
+    authorizeGmail,
+    disconnectGmail,
+    refreshGmailConnection,
+    requireGmailReauthorization,
   }
 })
 
-function getStoredGmailAccessToken() {
-  return localStorage.getItem(gmailAccessTokenStorageKey) || ''
+function getGmailErrorMessage(error) {
+  const message = String(error?.message || '').replace(/^FirebaseError:\s*/, '')
+  return message || 'No pudimos completar la conexión con Gmail.'
 }

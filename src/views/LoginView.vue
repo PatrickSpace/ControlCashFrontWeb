@@ -24,6 +24,10 @@
           </v-tabs>
 
           <v-card-text class="pa-8">
+            <p v-if="mode === 'register'" class="text-body-medium mb-6">
+              El registro con correo o Google requiere un correo autorizado por el administrador.
+            </p>
+
             <v-alert
               v-if="authStore.error"
               class="mb-6"

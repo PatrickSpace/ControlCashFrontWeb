@@ -3,7 +3,6 @@ import {
   deleteUserDocument,
   getUserDocument,
   listUserDocuments,
-  subscribeUserDocuments,
   updateUserDocument,
 } from './firestoreService'
 
@@ -32,10 +31,6 @@ export function createDomainService(collectionName, validator) {
 
     list(options) {
       return listUserDocuments(collectionName, options)
-    },
-
-    subscribe(onData, onError, options) {
-      return subscribeUserDocuments(collectionName, onData, onError, options)
     },
   }
 }

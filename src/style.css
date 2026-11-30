@@ -26,11 +26,19 @@ body {
   overflow: hidden;
 }
 
-#app > .v-application,
+#app > .controlcash-gradient,
+#app .v-application,
 #app .v-application__wrap {
   height: 100%;
+  max-width: 100%;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
+  width: 100%;
+}
+
+#app .v-application {
+  flex: 1 1 0;
 }
 
 .v-theme--controlCashDark {
@@ -73,7 +81,9 @@ body {
 
 .controlcash-gradient {
   height: 100svh;
+  max-width: 100vw;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   background:
     radial-gradient(circle at 80% 0%, var(--cc-bg-radial), transparent 36%),
@@ -87,6 +97,8 @@ body {
   /*border: 1px solid var(--cc-panel-border) !important;*/
   box-shadow: 0 14px 28px var(--cc-panel-shadow) !important;
   transform-origin: center top;
+  max-width: 100%;
+  min-width: 0;
   transition:
     background var(--cc-duration-base) var(--cc-ease-standard),
     box-shadow var(--cc-duration-base) var(--cc-ease-standard),
@@ -198,8 +210,11 @@ body {
 }
 
 .controlcash-main {
+  flex: 1 1 0;
   height: 100svh;
+  max-width: 100%;
   min-height: 0;
+  min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -208,6 +223,12 @@ body {
     radial-gradient(circle at 78% 4%, var(--cc-main-radial), transparent 34%),
     linear-gradient(135deg, var(--cc-bg-start) 0%, var(--cc-bg-end) 100%);
   transition: background var(--cc-duration-slow) var(--cc-ease-standard);
+  width: 100%;
+}
+
+.controlcash-page-container {
+  min-width: 0;
+  width: 100%;
 }
 
 .controlcash-list-item {
@@ -242,6 +263,13 @@ body {
 }
 
 .controlcash-table {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+
+.controlcash-table :is(.v-table__wrapper) {
+  max-width: 100%;
   overflow-x: auto;
 }
 

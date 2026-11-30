@@ -1,6 +1,6 @@
 <template>
   <v-container class="controlcash-page-container controlcash-functions-page pa-4 pa-md-8" fluid>
-    <v-row align="center" class="mb-4" dense>
+    <v-row align="center" class="mb-4" density="comfortable">
       <v-col cols="12">
         <div class="d-flex align-center ga-3">
           <v-avatar color="primary" rounded="lg" size="44">

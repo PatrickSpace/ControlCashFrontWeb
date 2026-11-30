@@ -132,6 +132,16 @@
           >
 
           <v-spacer />
+          <v-btn
+            aria-label="Actualizar data"
+            class="mr-2"
+            :loading="refreshingData"
+            prepend-icon="mdi-refresh"
+            variant="text"
+            @click="refreshData"
+          >
+            <span class="d-none d-sm-inline">Actualizar data</span>
+          </v-btn>
           <ThemeToggle />
         </v-app-bar>
       </template>
@@ -172,18 +182,33 @@ import { useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 
 import ThemeToggle from "./ThemeToggle.vue";
-import { importGmailCreditCardTransactions } from "../services/gmailImportService";
+import { useAccountsStore } from "../stores/accounts";
 import { useAuthStore } from "../stores/auth";
+import { useBudgetsStore } from "../stores/budgets";
+import { useCardsStore } from "../stores/cards";
+import { useCategoriesStore } from "../stores/categories";
+import { useGmailCategoryRulesStore } from "../stores/gmailCategoryRules";
 import { useNotificationStore } from "../stores/notifications";
+import { useRecurringExpensesStore } from "../stores/recurringExpenses";
+import { useTransactionsStore } from "../stores/transactions";
 
 const router = useRouter();
 const route = useRoute();
 const { mobile } = useDisplay();
 const authStore = useAuthStore();
 const notificationStore = useNotificationStore();
+const dataStores = [
+  useAccountsStore(),
+  useBudgetsStore(),
+  useCardsStore(),
+  useCategoriesStore(),
+  useGmailCategoryRulesStore(),
+  useRecurringExpensesStore(),
+  useTransactionsStore(),
+];
 const drawer = ref(!mobile.value);
 const openedNavigationGroups = ref([]);
-const gmailImportStarted = ref(false);
+const refreshingData = ref(false);
 
 const primaryNavigationItems = [
   {
@@ -207,9 +232,9 @@ const primaryNavigationItems = [
     to: "/actions",
   },
   {
-    title: "Prueba Functions",
-    icon: "mdi-cloud-check-outline",
-    to: "/functions-test",
+    title: "Correos",
+    icon: "mdi-email-multiple-outline",
+    to: "/emails",
   },
 ];
 
@@ -228,6 +253,11 @@ const configurationNavigationItems = [
     title: "Categorías",
     icon: "mdi-shape-outline",
     to: "/categories",
+  },
+  {
+    title: "Categorías de correos",
+    icon: "mdi-tag-multiple-outline",
+    to: "/email-category-rules",
   },
   {
     title: "Presupuestos",
@@ -285,21 +315,6 @@ watch(
   },
 );
 
-watch(
-  () => [authStore.isAuthenticated, authStore.gmailAccessToken],
-  ([isAuthenticated, gmailAccessToken]) => {
-    if (!isAuthenticated) {
-      gmailImportStarted.value = false;
-      return;
-    }
-
-    if (isAuthenticated && gmailAccessToken) {
-      syncGmailCreditCardTransactions();
-    }
-  },
-  { immediate: true },
-);
-
 function syncNavigationGroups(path) {
   const groups = [];
 
@@ -325,36 +340,23 @@ async function handleLogout() {
   router.push("/login");
 }
 
-async function syncGmailCreditCardTransactions() {
-  if (gmailImportStarted.value || !authStore.gmailAccessToken) {
+async function refreshData() {
+  if (refreshingData.value) {
     return;
   }
 
-  gmailImportStarted.value = true;
+  refreshingData.value = true;
 
   try {
-    const result = await importGmailCreditCardTransactions({
-      accessToken: authStore.gmailAccessToken,
-    });
-
-    if (result.imported > 0) {
-      notificationStore.success(
-        `Se importaron ${result.imported} compras desde Gmail.`,
-      );
-    }
+    await Promise.all(dataStores.map((store) => store.fetchAll()));
+    notificationStore.success("Datos actualizados.");
   } catch (error) {
-    const code = error?.code || "";
-
-    if (code.includes("permission-denied") || code.includes("unauthenticated")) {
-      authStore.clearGmailAccessToken();
-    }
-
-    notificationStore.show(
-      "No se pudo sincronizar Gmail. Vuelve a iniciar sesión con Google.",
-      "warning",
-    );
+    notificationStore.error(error?.message || "No se pudieron actualizar los datos.");
+  } finally {
+    refreshingData.value = false;
   }
 }
+
 </script>
 
 <style scoped>

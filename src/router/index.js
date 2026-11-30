@@ -9,7 +9,8 @@ import RecurringExpensesView from '../views/crud/RecurringExpensesView.vue'
 import TransactionsView from '../views/crud/TransactionsView.vue'
 import ActionsView from '../views/ActionsView.vue'
 import DashboardView from '../views/DashboardView.vue'
-import FunctionsTestView from '../views/FunctionsTestView.vue'
+import EmailsView from '../views/EmailsView.vue'
+import GmailCategoryRulesView from '../views/GmailCategoryRulesView.vue'
 import AccountsInsightsView from '../views/insights/AccountsInsightsView.vue'
 import BudgetsInsightsView from '../views/insights/BudgetsInsightsView.vue'
 import CategoriesInsightsView from '../views/insights/CategoriesInsightsView.vue'
@@ -88,9 +89,17 @@ const routes = [
     },
   },
   {
-    path: '/functions-test',
-    name: 'functions-test',
-    component: FunctionsTestView,
+    path: '/emails',
+    name: 'emails',
+    component: EmailsView,
+    meta: {
+      requiresAuth: true,
+    },
+  },
+  {
+    path: '/email-category-rules',
+    name: 'email-category-rules',
+    component: GmailCategoryRulesView,
     meta: {
       requiresAuth: true,
     },

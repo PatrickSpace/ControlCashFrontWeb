@@ -28,7 +28,7 @@ const label = computed(() => (isDark.value ? 'Activar modo claro' : 'Activar mod
 function toggleTheme() {
   const nextTheme = isDark.value ? 'controlCashLight' : 'controlCashDark'
 
-  theme.global.name.value = nextTheme
+  theme.change(nextTheme)
   window.localStorage.setItem('controlcash-theme', nextTheme)
 }
 </script>

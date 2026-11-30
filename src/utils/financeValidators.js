@@ -9,7 +9,7 @@ import {
   TRANSACTION_TYPES,
   calculateRecurringExpenseMonthlyAmount,
   getRecurringExpenseProration,
-} from './financeModel'
+} from './financeModel.js'
 
 export class FinanceValidationError extends Error {
   constructor(message) {
@@ -375,14 +375,6 @@ export function validateBudget(payload, options = {}) {
       required: true,
       min: 0.01,
     })
-  }
-
-  if (shouldValidate(payload, 'month', partial)) {
-    budget.month = normalizeInteger(payload.month, 'Mes', { required: true, min: 1, max: 12 })
-  }
-
-  if (shouldValidate(payload, 'year', partial)) {
-    budget.year = normalizeInteger(payload.year, 'Anio', { required: true, min: 2000, max: 2100 })
   }
 
   if (shouldValidate(payload, 'isActive', partial)) {

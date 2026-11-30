@@ -5,11 +5,12 @@
     :fields="fields"
     :format-row="formatRow"
     :headers="headers"
+    :items="budgetsStore.monthlyBudgets"
     icon="mdi-chart-donut"
     :prepare-payload="prepareBudgetPayload"
     singular-title="presupuesto"
     :store="budgetsStore"
-    subtitle="Los presupuestos se comparan con los gastos del mes actual."
+    subtitle="El límite mensual se aplica a todos los meses. Los cambios también actualizan los periodos anteriores."
     title="Presupuestos"
     :totals="totals"
   />
@@ -28,7 +29,7 @@ const categoriesStore = useCategoriesStore()
 
 const totals = computed(() => ({
   limitAmountLabel: formatMoney(
-    budgetsStore.items.reduce((total, budget) => total + Number(budget.limitAmount || 0), 0),
+    budgetsStore.monthlyBudgets.reduce((total, budget) => total + Number(budget.limitAmount || 0), 0),
   ),
 }))
 
@@ -41,7 +42,7 @@ const headers = [
 ]
 
 function getCategoryItems(editingBudget) {
-  const usedCategoryIds = budgetsStore.items
+  const usedCategoryIds = budgetsStore.monthlyBudgets
     .filter((budget) => budget.id !== editingBudget?.id)
     .map((budget) => budget.categoryId)
 
@@ -101,28 +102,15 @@ function formatMoney(value) {
   return `S/. ${Number(value || 0).toFixed(2)}`
 }
 
-function getCurrentPeriod() {
-  const date = new Date()
-
-  return {
-    month: date.getMonth() + 1,
-    year: date.getFullYear(),
-  }
-}
-
 function prepareBudgetPayload(payload) {
-  return {
-    ...payload,
-    period: payload.period || 'monthly',
-    ...getCurrentPeriod(),
-  }
+  return { ...payload, period: 'monthly' }
 }
 
 function formatRow(budget) {
   return {
     ...budget,
     categoryLabel: categoriesStore.items.find((category) => category.id === budget.categoryId)?.name || '-',
-    periodLabel: budget.period === 'monthly' ? 'Mensual actual' : budget.period,
+    periodLabel: budget.period === 'monthly' ? 'Mensual · todos los meses' : budget.period,
     limitAmountLabel: formatMoney(budget.limitAmount),
   }
 }
@@ -132,7 +120,7 @@ function isExpenseCategory(category) {
 }
 
 function isCategoryAvailable(categoryId, editingBudget) {
-  return !budgetsStore.items.some(
+  return !budgetsStore.monthlyBudgets.some(
     (budget) => budget.id !== editingBudget?.id && budget.categoryId === categoryId,
   )
 }

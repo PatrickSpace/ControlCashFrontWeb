@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { getMonthlyBudgetTemplates } from '../utils/budgetTemplates'
 import { defineStore } from 'pinia'
 
 import { budgetsService } from '../services/budgetsService'
@@ -8,16 +9,15 @@ import { FinanceValidationError } from '../utils/financeValidators'
 export const useBudgetsStore = defineStore('budgets', () => {
   const store = createCrudStoreState(budgetsService)
 
-  const activeBudgets = computed(() =>
-    store.items.value.filter((budget) => budget.isActive !== false),
-  )
+  const monthlyBudgets = computed(() => getMonthlyBudgetTemplates(store.items.value))
+  const activeBudgets = computed(() => monthlyBudgets.value.filter((budget) => budget.isActive !== false))
 
   function assertUniqueCategory(categoryId, budgetId) {
     if (!categoryId) {
       return
     }
 
-    const categoryHasBudget = store.items.value.some(
+    const categoryHasBudget = monthlyBudgets.value.some(
       (budget) => budget.id !== budgetId && budget.categoryId === categoryId,
     )
 
@@ -52,6 +52,7 @@ export const useBudgetsStore = defineStore('budgets', () => {
   return {
     ...store,
     activeBudgets,
+    monthlyBudgets,
     createItem,
     updateItem,
   }

@@ -7,6 +7,7 @@ import {
   getDocs,
   serverTimestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore/lite'
 
 import { auth, db } from '../firebase'
@@ -96,4 +97,18 @@ export async function listUserDocuments(collectionName, options = {}) {
   const querySnapshot = await getDocs(collectionRef)
 
   return querySnapshot.docs.map(mapDocument)
+}
+
+// Keep legacy copies consistent in one atomic write when a shared budget changes.
+export async function updateUserDocuments(collectionName, documentIds, data, options = {}) {
+  const batch = writeBatch(db)
+  const payload = { ...removeUndefinedValues(data), updatedAt: serverTimestamp() }
+  for (const id of documentIds) batch.update(getUserDocumentRef(collectionName, id, options.userId), payload)
+  await batch.commit()
+}
+
+export async function deleteUserDocuments(collectionName, documentIds, options = {}) {
+  const batch = writeBatch(db)
+  for (const id of documentIds) batch.delete(getUserDocumentRef(collectionName, id, options.userId))
+  await batch.commit()
 }

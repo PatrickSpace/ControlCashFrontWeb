@@ -1,6 +1,7 @@
 import { COLLECTIONS } from '../utils/financeModel'
 import { FinanceValidationError, validateBudget } from '../utils/financeValidators'
 import { createDomainService } from './domainServiceFactory'
+import { updateUserDocuments, deleteUserDocuments } from './firestoreService'
 
 const baseBudgetsService = createDomainService(COLLECTIONS.BUDGETS, validateBudget)
 
@@ -32,9 +33,24 @@ export const budgetsService = {
 
   async update(documentId, payload, options) {
     const budget = validateBudget(payload, { partial: true })
+    const all = await baseBudgetsService.list(options)
+    const current = all.find((item) => item.id === documentId)
+    const copies = all.filter((item) => item.id === documentId ||
+      (current && item.categoryId === current.categoryId))
+    if (budget.categoryId && all.some((item) =>
+      item.categoryId === budget.categoryId && !copies.some((copy) => copy.id === item.id))) {
+      throw new FinanceValidationError('Esta categoría ya pertenece a otro presupuesto.')
+    }
+    await updateUserDocuments(COLLECTIONS.BUDGETS, copies.length ? copies.map((item) => item.id) : [documentId], budget, options)
+    return documentId
+  },
 
-    await assertUniqueCategory(budget.categoryId, options, documentId)
-
-    return baseBudgetsService.update(documentId, budget, options)
+  async remove(documentId, options) {
+    const all = await baseBudgetsService.list(options)
+    const current = all.find((item) => item.id === documentId)
+    const copies = all.filter((item) => item.id === documentId ||
+      (current && item.categoryId === current.categoryId))
+    await deleteUserDocuments(COLLECTIONS.BUDGETS, copies.map((item) => item.id), options)
+    return documentId
   },
 }

@@ -90,3 +90,11 @@ las colecciones del usuario.
 
 - [Especificación de iOS](docs/ios-controlcash-spec.md)
 - [Firebase Functions](functions/README.md)
+
+## Presupuestos mensuales compartidos
+
+Cada categoría tiene un único límite mensual que se aplica a todos los periodos,
+incluidos los anteriores. El consumo se calcula con los gastos del mes consultado.
+Los antiguos campos `month` y `year` se ignoran. Si existen copias de una categoría,
+se utiliza la configuración editada más recientemente, sin sumar sus límites;
+al editar o eliminar se actualizan o eliminan sus copias de forma atómica.

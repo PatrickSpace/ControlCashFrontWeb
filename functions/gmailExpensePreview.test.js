@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
   buildExpensePreview,
+  countScheduledGmailTransactions,
   resolveExpensePreviewStatus,
 } = require("./gmailExpensePreview");
 
@@ -134,4 +135,29 @@ test("reviewed AI is importable after explicit confirmation", () => {
   assert.equal(resolveExpensePreviewStatus({
     association, category: {...uncertain, reviewed: "true"}, parsed,
   }), "needs-category-review");
+});
+
+test("counts pending, uncategorized and AI-classified transactions", () => {
+  const categorized = {categoryId: category.id};
+  const uncategorized = {categoryId: null};
+  const ai = {...category, source: "ai"};
+  const previews = [
+    {status: "imported", transaction: categorized, category},
+    {status: "imported", transaction: categorized, category: ai},
+    {status: "imported", transaction: uncategorized},
+    {status: "duplicate", transaction: uncategorized},
+    {status: "duplicate", transaction: categorized, category: ai},
+    {status: "missing-association", transaction: uncategorized},
+    {status: "missing-category", transaction: uncategorized},
+    {status: "needs-category-review", transaction: categorized, category: ai},
+    {status: "processing-error", transaction: categorized},
+    {status: "processing-error", transaction: null},
+    {status: "needs-review", transaction: null},
+    {status: "unsupported-event", transaction: null},
+  ];
+  assert.deepEqual(countScheduledGmailTransactions(previews), {
+    importedWithoutCategory: 1,
+    importedWithAI: 1,
+    pending: 4,
+  });
 });

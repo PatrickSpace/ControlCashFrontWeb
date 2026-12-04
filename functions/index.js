@@ -39,7 +39,12 @@ const {
   toMatchedRule,
 } = require("./gmailFilterRules");
 const {parseGmailExpense} = require("./gmailExpenseParser");
-const {buildExpensePreview} = require("./gmailExpensePreview");
+const {buildExpensePreview, countScheduledGmailTransactions} =
+  require("./gmailExpensePreview");
+const {gmailNotificationForDevice, scheduledNotification} =
+  require("./gmailPushNotifications");
+const {monthlyBudgetNotificationText, readMonthlyBudgetRemaining} =
+  require("./monthlyBudgetBalance");
 const {
   categoryAssignmentFromRule,
   categoryAssignmentFromUser,
@@ -270,6 +275,8 @@ exports.registerPushDevice = onCall(async (request) => {
     transaction.set(db.collection(PUSH_DEVICES_COLLECTION).doc(deviceId), {
       enabled: true,
       platform,
+      scheduledGmailSync: platform === "ios" &&
+        request.data.scheduledGmailSync === true,
       token,
       uid: request.auth.uid,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -284,11 +291,12 @@ exports.unregisterPushDevice = onCall(async (request) => {
 
   const deviceId = readPushDeviceId(request.data);
   const deviceRef = db.collection(PUSH_DEVICES_COLLECTION).doc(deviceId);
-  const device = await deviceRef.get();
-
-  if (device.exists && device.data().uid === request.auth.uid) {
-    await deviceRef.delete();
-  }
+  await db.runTransaction(async (transaction) => {
+    const device = await transaction.get(deviceRef);
+    if (device.exists && device.data().uid === request.auth.uid) {
+      transaction.delete(deviceRef);
+    }
+  });
 
   return {registered: false};
 });
@@ -433,7 +441,7 @@ async function handleGmailExpenseTransactions(request, options = {}) {
       );
     }
 
-    if (categorizationContext.categories.length === 0) {
+    if (!automatic && categorizationContext.categories.length === 0) {
       throw new HttpsError(
           "failed-precondition",
           "Crea al menos una categoria de gasto activa antes de analizar " +
@@ -719,9 +727,9 @@ async function handleGmailExpenseTransactions(request, options = {}) {
         },
     );
 
-    if (!previewOnly && result.imported > 0) {
+    if (!automatic && !previewOnly && result.imported > 0) {
       try {
-        await sendGmailImportPush(uid, result.imported);
+        await sendGmailPush(uid, result.imported);
       } catch (error) {
         logger.warn("Gmail import push could not be sent", {
           error: error.message,
@@ -763,14 +771,16 @@ exports.syncGmailExpensesScheduled = onSchedule({
   maxInstances: 1,
   memory: "512MiB",
   retryCount: 1,
-  schedule: "0 7,19 * * *",
+  // Half-hour runs use a second Scheduler job targeting this same function.
+  // See syncGmailExpensesScheduled in README.md before changing the schedule.
+  schedule: "0 16,19,21 * * *",
   secrets: [
     GOOGLE_OAUTH_CLIENT_SECRET,
     GMAIL_TOKEN_ENCRYPTION_KEY,
   ],
   timeZone: "America/Lima",
   timeoutSeconds: 1800,
-}, async () => {
+}, async (event) => {
   const connections = await db
       .collection(GMAIL_OAUTH_CONNECTIONS_COLLECTION)
       .where("status", "==", "connected")
@@ -778,7 +788,24 @@ exports.syncGmailExpensesScheduled = onSchedule({
   const summaries = await mapWithConcurrency(
       connections.docs,
       GMAIL_SCHEDULED_USER_CONCURRENCY,
-      runScheduledGmailSyncForConnection,
+      async (connection) => {
+        const summary = await runScheduledGmailSyncForConnection(connection);
+        try {
+          const currentConnection = await connection.ref.get();
+          const currentStatus = currentConnection.get("status");
+          if (currentStatus === "connected" ||
+              currentStatus === "reauthorization_required") {
+            await sendGmailPush(connection.id, summary.imported,
+                scheduledNotification(event, connection.id, summary));
+          }
+        } catch (error) {
+          logger.warn("Scheduled Gmail sync push could not be sent", {
+            error: error.message,
+            uid: connection.id,
+          });
+        }
+        return summary;
+      },
   );
   const totals = summaries.reduce((result, summary) => ({
     failedUsers: result.failedUsers + (summary.ok ? 0 : 1),
@@ -802,16 +829,13 @@ async function runScheduledGmailSyncForConnection(connection) {
   const uid = connection.id;
   const email = normalizeEmail(connection.data().email);
 
-  if (!email) {
-    await recordScheduledGmailSyncFailure(
-        connection.ref,
-        "gmail-connection-email-missing",
-    );
-    return {imported: 0, ok: false, processed: 0};
-  }
-
+  let result;
   try {
-    const result = await handleGmailExpenseTransactions({
+    if (!email) {
+      throw new HttpsError("failed-precondition", "Falta el correo de Gmail.",
+          {reason: "gmail-connection-email-missing"});
+    }
+    result = await handleGmailExpenseTransactions({
       auth: {token: {email}, uid},
       data: {
         days: GMAIL_SCHEDULED_SYNC_DAYS,
@@ -819,7 +843,40 @@ async function runScheduledGmailSyncForConnection(connection) {
         previewOnly: false,
       },
     }, {automatic: true});
+  } catch (error) {
+    const reason = error.details && error.details.reason ||
+      error.code ||
+      "scheduled-sync-failed";
+    try {
+      await recordScheduledGmailSyncFailure(connection.ref, reason);
+    } catch (statusError) {
+      logger.warn("Scheduled Gmail sync failure status could not be saved", {
+        error: statusError.message,
+        uid,
+      });
+    }
+    logger.warn("Scheduled Gmail sync failed for user", {
+      error: error.message,
+      reason,
+      uid,
+    });
+    const status = reason === "gmail-reauthorization-required" ?
+      "reauthorization-required" : "failed";
+    return {
+      imported: 0,
+      importedWithoutCategory: 0,
+      importedWithAI: 0,
+      ok: false,
+      pending: null,
+      processed: 0,
+      status,
+    };
+  }
+
+  const counts = countScheduledGmailTransactions(result.previews);
+  try {
     const summary = {
+      ...counts,
       categoryReviews: result.categoryReviews,
       duplicates: result.duplicates,
       failed: result.failed,
@@ -837,24 +894,20 @@ async function runScheduledGmailSyncForConnection(connection) {
       lastSyncResult: summary,
       lastSyncStatus: "success",
     }, {merge: true});
-
-    return {
-      imported: result.imported,
-      ok: true,
-      processed: result.processed,
-    };
   } catch (error) {
-    const reason = error.details && error.details.reason ||
-      error.code ||
-      "scheduled-sync-failed";
-    await recordScheduledGmailSyncFailure(connection.ref, reason);
-    logger.warn("Scheduled Gmail sync failed for user", {
+    logger.warn("Scheduled Gmail sync result could not be saved", {
       error: error.message,
-      reason,
       uid,
     });
-    return {imported: 0, ok: false, processed: 0};
   }
+
+  return {
+    ...counts,
+    imported: result.imported,
+    ok: true,
+    processed: result.processed,
+    status: result.failed > 0 || result.truncated ? "partial" : "success",
+  };
 }
 
 async function updateGmailConnectionIfActive(ref, data, options) {
@@ -1569,55 +1622,74 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-async function sendGmailImportPush(uid, importedCount) {
+async function sendGmailPush(uid, imported, scheduled = null) {
   await assertAccountActive(uid);
   const devices = await db
       .collection(PUSH_DEVICES_COLLECTION)
       .where("uid", "==", uid)
       .get();
-  const targets = devices.docs
-      .filter((documentSnapshot) =>
-        documentSnapshot.data().enabled !== false &&
-        String(documentSnapshot.data().token || "").trim(),
-      )
+  const targets = devices.docs.flatMap((snapshot) => {
+    const device = snapshot.data();
+    const token = String(device.token || "").trim();
+    if (device.enabled === false || !token) return [];
+    const payload = gmailNotificationForDevice(device, imported, scheduled);
+    return payload ? [{message: {...payload, token}, snapshot}] : [];
+  })
       .slice(0, 500);
 
   if (targets.length === 0) return;
 
-  const noun = importedCount === 1 ? "gasto nuevo" : "gastos nuevos";
-  const messages = targets.map((documentSnapshot) => ({
-    apns: {
-      payload: {
-        aps: {
-          sound: "default",
-        },
-      },
-    },
-    data: {
-      destination: "transactions",
-      importedCount: String(importedCount),
-      type: "gmail-expenses-imported",
-    },
-    notification: {
-      body: `Se importaron ${importedCount} ${noun} desde Gmail.`,
-      title: "ControlCash",
-    },
-    token: String(documentSnapshot.data().token).trim(),
+  if (scheduled) {
+    const scheduledTargets = targets.filter(({message}) =>
+      message.data.type === scheduled.data.type,
+    );
+    if (scheduledTargets.length > 0) {
+      let budgetText = "No se pudo consultar el presupuesto del mes.";
+      try {
+        const remaining = await readMonthlyBudgetRemaining(
+            db.collection(USERS_COLLECTION).doc(uid),
+        );
+        budgetText = monthlyBudgetNotificationText(remaining);
+      } catch (error) {
+        logger.warn("Monthly budget could not be read for Gmail push", {
+          error: error.message,
+          uid,
+        });
+      }
+      for (const {message} of scheduledTargets) {
+        message.notification = {
+          ...message.notification,
+          body: `${budgetText}\n${message.notification.body}`,
+        };
+      }
+    }
+  }
+
+  const response = await admin.messaging().sendEach(
+      targets.map(({message}) => message),
+  );
+  const invalidTokenCodes = [
+    "messaging/invalid-registration-token",
+    "messaging/registration-token-not-registered",
+  ];
+  await Promise.all(response.responses.map(async (item, index) => {
+    if (!item.error || !invalidTokenCodes.includes(item.error.code)) return;
+    const {snapshot} = targets[index];
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(snapshot.ref);
+      if (current.get("uid") === uid &&
+          current.get("token") === snapshot.get("token")) {
+        transaction.delete(snapshot.ref);
+      }
+    });
   }));
-  const response = await admin.messaging().sendEach(messages);
-  const invalidDeviceRefs = response.responses.flatMap((item, index) => {
-    const code = item.error && item.error.code;
-    return [
-      "messaging/invalid-registration-token",
-      "messaging/registration-token-not-registered",
-    ].includes(code) ? [targets[index].ref] : [];
-  });
 
-  await Promise.all(invalidDeviceRefs.map((deviceRef) => deviceRef.delete()));
-
-  logger.info("Gmail import push completed", {
+  logger.info("Gmail push completed", {
     failed: response.failureCount,
-    imported: importedCount,
+    failureCodes: [...new Set(response.responses
+        .filter((item) => item.error).map((item) => item.error.code))],
+    imported,
+    scheduled: Boolean(scheduled),
     sent: response.successCount,
     uid,
   });

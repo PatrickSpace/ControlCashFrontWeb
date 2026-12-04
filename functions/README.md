@@ -186,9 +186,23 @@ modo para mostrar exactamente qué se importaría.
 
 ### `syncGmailExpensesScheduled`
 
-Function programada que ejecuta el mismo importador en el backend todos los
-dias a las 07:00 y 19:00, en la zona horaria `America/Lima`. No requiere que la
-aplicacion web o movil este abierta.
+Funcion programada que ejecuta el mismo importador en el backend todos los
+dias a las 12:30, 16:00, 19:00, 21:00 y 23:30, en la zona horaria
+`America/Lima`. No requiere que la aplicacion web o movil este abierta.
+
+Los horarios se reparten entre dos tareas de Cloud Scheduler que llaman a la
+misma funcion, sin duplicar el importador:
+
+- `firebase-schedule-syncGmailExpensesScheduled-us-central1`: cron
+  `0 16,19,21 * * *`, administrado por Firebase y declarado en `index.js`.
+- `controlcash-sync-gmail-half-hour`: cron `30 12,23 * * *`, administrado
+  directamente en Cloud Scheduler, proyecto `controlcash-5d66f`, region
+  `us-central1`. Conserva el destino HTTP, autenticacion OIDC, cuenta de servicio,
+  audiencia y politica de reintentos de la tarea anterior.
+
+La segunda tarea no se crea automaticamente al desplegar Functions. Debe
+conservarse al modificar o recrear la infraestructura. Una sola expresion cron
+con listas de minutos y horas produciria ejecuciones adicionales no deseadas.
 
 En cada ejecucion consulta una ventana movil de 24 horas para cada documento
 con estado `connected` en `gmailOAuthConnections`. El solapamiento entre
@@ -219,12 +233,27 @@ Los dispositivos se guardan en la colección interna:
 pushDevices/{deviceId}
 ```
 
-Después de una importación manual o programada con uno o más gastos nuevos, el
-backend envía una sola notificación agrupada por lote al usuario. El texto solo
-incluye la cantidad importada; no expone comercio ni monto en la pantalla
-bloqueada. Un error al enviar la push se registra, pero no revierte la
-transacción. Los tokens que FCM informa como inválidos o no registrados se
-eliminan automáticamente.
+Los iPhone y iPad que se registran con `scheduledGmailSync: true` reciben un
+aviso al terminar cada sincronización programada de su conexión Gmail, incluso
+si no hay gastos nuevos o la ejecución devuelve un error. El aviso muestra el
+saldo total de los presupuestos activos del mes en `America/Lima`. El cálculo
+sigue la vista Presupuestos de iOS y usa los gastos no recurrentes registrados
+en las categorías presupuestadas, incluidas las compras con tarjeta. También
+indica cuántas transacciones se registraron, cuántas siguen pendientes de
+registro y cuántas de las registradas quedaron sin categoría o tienen origen
+de clasificación `ai`. Las pendientes son transacciones detectadas con
+confianza alta en la ventana de 24 horas que siguen sin registrarse al terminar.
+Los gastos sin categoría asignada por una regla quedan pendientes en Correos.
+La IA externa está desactivada. En Transacciones, el filtro Clasificación → IA
+permite identificar movimientos existentes con ese origen registrado. El aviso
+indica si los resultados son parciales. Al tocarlo se abre Correos. APNs agrupa
+reintentos de la misma ejecución para ese usuario.
+
+Los dispositivos registrados sin esa preferencia reciben un aviso agrupado
+cuando una importación manual o programada guarda gastos nuevos. El texto de
+las notificaciones omite comercios, importes individuales y contenido de
+correos. Los fallos de envío se registran en Cloud Logging. Los tokens que FCM
+informa como inválidos o no registrados se eliminan automáticamente.
 
 ## Reglas de filtrado
 
@@ -402,10 +431,9 @@ incluida la sincronizacion programada.
 
 - Gmail API debe estar habilitada en el proyecto de Google Cloud.
 - `GoogleService-Info.plist` de iOS debe pertenecer al mismo proyecto Firebase.
-- Para reactivar las push en iOS, la app debe incluir Firebase Messaging, la
-  capability Push Notifications y el modo Background `remote-notification`.
-- La clave de autenticación APNs debe cargarse en Firebase Console; actualmente
-  el target iOS no registra dispositivos porque usa un Personal Team.
+- Las push requieren que el perfil de firma de iOS incluya `aps-environment`.
+  La clave de autenticación APNs del equipo de Apple debe estar cargada en
+  Firebase Console para la app `boxell.Control-Cash`.
 - Los usuarios deben agregarse como testers si OAuth permanece en modo Testing.
 - `GOOGLE_OAUTH_CLIENT_SECRET` y `GMAIL_TOKEN_ENCRYPTION_KEY` deben existir
   en Firebase Secret Manager. Las funciones no requieren ni montan

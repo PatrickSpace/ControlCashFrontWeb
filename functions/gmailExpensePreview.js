@@ -70,7 +70,31 @@ function resolveExpensePreviewStatus({
   return "ready";
 }
 
+function countScheduledGmailTransactions(previews) {
+  let pending = 0;
+  let importedWithoutCategory = 0;
+  let importedWithAI = 0;
+
+  for (const preview of previews) {
+    if (!preview || !preview.transaction || preview.status === "duplicate") {
+      continue;
+    }
+    if (preview.status === "imported") {
+      if (!preview.transaction.categoryId) {
+        importedWithoutCategory += 1;
+      } else if (preview.category && preview.category.source === "ai") {
+        importedWithAI += 1;
+      }
+    } else {
+      pending += 1;
+    }
+  }
+
+  return {pending, importedWithoutCategory, importedWithAI};
+}
+
 module.exports = {
   buildExpensePreview,
+  countScheduledGmailTransactions,
   resolveExpensePreviewStatus,
 };

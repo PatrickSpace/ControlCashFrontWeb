@@ -311,6 +311,15 @@ export function validateTransaction(payload, options = {}) {
     }
   }
 
+  if (hasOwn(payload, 'categorySource')) {
+    transaction.categorySource = payload.categorySource == null ? null : normalizeEnum(
+      payload.categorySource, 'Origen de categoría', ['ai', 'manual', 'rule', 'unknown'], { required: true },
+    )
+  }
+  if (hasOwn(payload, 'gmailCategoryReviewed')) {
+    transaction.gmailCategoryReviewed = normalizeBoolean(payload.gmailCategoryReviewed, false)
+  }
+
   if (!partial) {
     validateTransactionReferences(transaction)
   }

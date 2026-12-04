@@ -6,6 +6,7 @@ const test = require("node:test");
 const {
   categoryAssignmentFromRule,
   categoryAssignmentFromUser,
+  categoryAssignmentForImport,
   findMatchingCategoryRule,
   normalizeAiCategoryAssignment,
   prepareAndSortCategoryRules,
@@ -96,4 +97,40 @@ test("accepts only current expense categories selected by the user", () => {
       () => categoryAssignmentFromUser("missing", categories),
       /no esta activa/,
   );
+});
+
+test("accepting a rule category preserves its provenance", () => {
+  const suggestion = categoryAssignmentFromRule({
+    categoryId: "food", categoryName: "Alimentacion",
+    id: "r1", name: "Restaurante",
+  });
+  const confirmed = categoryAssignmentForImport("food", categories, suggestion);
+  assert.equal(confirmed.source, "rule");
+  assert.equal(confirmed.ruleName, "Restaurante");
+  assert.equal(confirmed.reviewed, true);
+  assert.equal(suggestion.reviewed, undefined);
+});
+
+test("manual overrides change provenance and validate categories", () => {
+  const suggestion = {
+    id: "entertainment", source: "rule", ruleName: "Streaming",
+  };
+  const changed = categoryAssignmentForImport("food", categories, suggestion);
+  assert.equal(changed.source, "user");
+  assert.equal(changed.ruleName, null);
+  assert.equal(
+      categoryAssignmentForImport("food", categories, null).source, "user",
+  );
+  assert.throws(() =>
+    categoryAssignmentForImport("deleted", categories, suggestion));
+});
+
+test("confirming AI preserves confidence and records review", () => {
+  const suggestion = normalizeAiCategoryAssignment({
+    categoryId: "food", confidence: "low", reason: "Comercio ambiguo",
+  }, categories, "model-test");
+  const confirmed = categoryAssignmentForImport("food", categories, suggestion);
+  assert.equal(confirmed.source, "ai");
+  assert.equal(confirmed.confidence, "low");
+  assert.equal(confirmed.reviewed, true);
 });

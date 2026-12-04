@@ -43,6 +43,7 @@ const {buildExpensePreview} = require("./gmailExpensePreview");
 const {
   categoryAssignmentFromRule,
   categoryAssignmentFromUser,
+  categoryAssignmentForImport,
   findMatchingCategoryRule,
   prepareAndSortCategoryRules,
 } = require("./gmailCategoryClassifier");
@@ -574,9 +575,14 @@ async function handleGmailExpenseTransactions(request, options = {}) {
             if (parserReady && association && !duplicate) {
               try {
                 if (selectedImport) {
-                  category = categoryAssignmentFromUser(
+                  const suggestion = await getExpenseCategoryAssignment({
+                    context: categorizationContext,
+                    transaction: parsed.transaction,
+                  });
+                  category = categoryAssignmentForImport(
                       selectedImport.categoryId,
                       categorizationContext.categories,
+                      suggestion,
                   );
                 } else {
                   category = await getExpenseCategoryAssignment({
@@ -1845,6 +1851,10 @@ async function createGmailExpense(uid, transaction) {
       gmailBankOperationId: transaction.bankOperationId || null,
       gmailTransactionTime: transaction.time || null,
       gmailCategorySource: transaction.categoryClassification.source,
+      categorySource: transaction.categoryClassification.source === "user" ?
+        "manual" : transaction.categoryClassification.source,
+      gmailCategoryReviewed:
+        transaction.categoryClassification.reviewed === true,
       gmailCategoryConfidence: transaction.categoryClassification.confidence,
       gmailCategoryReason: transaction.categoryClassification.reason || null,
       gmailCategoryRuleId: transaction.categoryClassification.ruleId || null,

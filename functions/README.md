@@ -312,6 +312,13 @@ gmailCategoryRuleId
 gmailCategoryModel
 ```
 
+El origen actual también se guarda en `categorySource` (`manual`, `rule`, `ai`).
+Confirmar una categoría sugerida por una regla conserva su origen y nombre;
+elegir una categoría diferente registra origen manual. La confirmación queda
+separada en `gmailCategoryReviewed`. La confianza original de IA se conserva;
+una confirmación explícita permite importar una sugerencia de confianza baja
+sin convertir su origen en manual. Este cambio no activa proveedores de IA.
+
 ## Parsers
 
 La importacion de gastos usa `gmailBankExpenseParsers.js`:

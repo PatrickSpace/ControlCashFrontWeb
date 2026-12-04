@@ -62,7 +62,8 @@ function resolveExpensePreviewStatus({
   if (!association) return "missing-association";
   if (categoryError) return categoryError;
   if (!category) return "missing-category";
-  if (category.source === "ai" && category.confidence !== "high") {
+  if (category.source === "ai" && category.confidence !== "high" &&
+      category.reviewed !== true) {
     return "needs-category-review";
   }
 

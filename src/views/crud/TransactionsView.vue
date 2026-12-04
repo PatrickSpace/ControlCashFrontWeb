@@ -101,6 +101,19 @@
         </v-col>
 
         <v-col cols="12" md="6" lg="3">
+          <v-select
+            v-model="selectedClassification"
+            class="controlcash-field"
+            clearable
+            density="comfortable"
+            hide-details
+            :items="classificationOptions"
+            label="Filtrar por clasificación"
+            prepend-inner-icon="mdi-auto-fix"
+          />
+        </v-col>
+
+        <v-col cols="12" md="6" lg="3">
           <v-text-field
             v-model="descriptionSearch"
             class="controlcash-field"
@@ -337,6 +350,7 @@
 
 <script setup>
 import { formatMoney } from '../../utils/moneyFormatter.js'
+import { classificationOptions, getClassificationSource, getClassificationLabel } from '../../utils/categoryClassification.js'
 import { computed, onMounted, ref } from 'vue'
 
 import CrudPage from '../../components/crud/CrudPage.vue'
@@ -356,6 +370,7 @@ const selectedAccountId = ref(null)
 const selectedExpenseType = ref(null)
 const selectedCardId = ref(null)
 const selectedCategoryId = ref(null)
+const selectedClassification = ref(null)
 const descriptionSearch = ref('')
 const importDialog = ref(false)
 const importFormValid = ref(false)
@@ -376,6 +391,7 @@ const headers = [
   { title: 'Tipo', key: 'typeLabel' },
   { title: 'Descripción', key: 'description' },
   { title: 'Categoría', key: 'categoryLabel' },
+  { title: 'Clasificación', key: 'classificationLabel' },
   { title: 'Monto', key: 'amountLabel' },
   { title: 'Cuenta', key: 'accountLabel' },
   { title: 'Tarjeta', key: 'cardLabel' },
@@ -550,7 +566,8 @@ const filteredTransactions = computed(() => {
       !normalizedDescriptionSearch ||
       normalizeLookupText(transaction.description).includes(normalizedDescriptionSearch)
 
-    return matchesAccount && matchesExpenseType && matchesCard && matchesCategory && matchesDescription
+    const matchesClassification = !selectedClassification.value || getClassificationSource(transaction) === selectedClassification.value
+    return matchesAccount && matchesExpenseType && matchesCard && matchesCategory && matchesDescription && matchesClassification
   })
 })
 
@@ -643,6 +660,7 @@ function formatRow(transaction) {
     typeLabel: transactionTypeLabels[transaction.type] || transaction.type,
     amountLabel: formatMoney(transaction.amount),
     categoryLabel: findName(categoriesStore.items, transaction.categoryId),
+    classificationLabel: getClassificationLabel(transaction),
     accountLabel: findName(accountsStore.items, transaction.accountId),
     cardLabel: findName(cardsStore.items, transaction.cardId),
   }

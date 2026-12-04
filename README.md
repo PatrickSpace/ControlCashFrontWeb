@@ -107,3 +107,19 @@ válida o sugerencias originales de IA con confianza baja (`category.source: ai`
 selecciones manuales actualizan el filtro sin categoría; los filtros no borran
 selecciones ni cambian el lote de importación. El botón y la confirmación
 indican que se importan todas las transacciones preparadas, incluidas las ocultas.
+
+## Origen de clasificación de transacciones
+
+La columna Clasificación y su filtro distinguen IA, Manual y Regla por nombre,
+mostrando la confianza de IA o el nombre de la regla cuando están registrados.
+`categorySource` guarda el origen actual (`ai`, `manual`, `rule`); los registros
+anteriores se leen desde `gmailCategorySource` (`user` equivale a Manual).
+Sin información identifica registros sin evidencia suficiente: no se infiere
+el origen por el texto ni por las reglas actuales. Las revisiones antiguas sin
+origen actual explícito también pueden ser ambiguas.
+
+Cambiar una categoría manualmente actualiza el origen sin borrar los metadatos
+originales de Gmail; editar monto o descripción conserva la clasificación.
+Al importar, el backend vuelve a evaluar las reglas y conserva su origen si el
+usuario mantiene la categoría sugerida. Una categoría diferente se registra
+como Manual. Una confirmación se registra separadamente como revisada.

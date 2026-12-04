@@ -122,3 +122,16 @@ test("does not expose provisional parser data as importable", () => {
   assert.equal(preview.status, "needs-review");
   assert.equal(preview.transaction, null);
 });
+
+test("reviewed AI is importable after explicit confirmation", () => {
+  const uncertain = {...category, source: "ai", confidence: "low"};
+  assert.equal(resolveExpensePreviewStatus({
+    association, category: uncertain, parsed,
+  }), "needs-category-review");
+  assert.equal(resolveExpensePreviewStatus({
+    association, category: {...uncertain, reviewed: true}, parsed,
+  }), "ready");
+  assert.equal(resolveExpensePreviewStatus({
+    association, category: {...uncertain, reviewed: "true"}, parsed,
+  }), "needs-category-review");
+});

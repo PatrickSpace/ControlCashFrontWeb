@@ -95,6 +95,16 @@ function categoryAssignmentFromUser(categoryId, categories) {
   };
 }
 
+function categoryAssignmentForImport(categoryId, categories, suggestion) {
+  const manual = categoryAssignmentFromUser(categoryId, categories);
+  // Keep a server-generated assignment when the user accepts its category.
+  if (suggestion && suggestion.id === manual.id &&
+      ["ai", "rule"].includes(suggestion.source)) {
+    return {...suggestion, reviewed: true};
+  }
+  return {...manual, reviewed: true};
+}
+
 function normalizeAiCategoryAssignment(result, categories, model) {
   const categoryById = new Map(
       (Array.isArray(categories) ? categories : [])
@@ -141,6 +151,7 @@ function normalizePriority(value) {
 module.exports = {
   categoryAssignmentFromRule,
   categoryAssignmentFromUser,
+  categoryAssignmentForImport,
   findMatchingCategoryRule,
   normalizeAiCategoryAssignment,
   normalizeCategoryLookupText,

@@ -199,6 +199,9 @@
         >
           <div class="text-body-medium text-medium-emphasis">
             Revisa la categoría de cada registro antes de continuar.
+            <div v-if="previewFilter !== 'all'" class="text-caption mt-1">
+              Importar incluye todas las transacciones preparadas, también las ocultas por el filtro.
+            </div>
             <span v-if="missingCategorySelectionCount" class="text-warning">
               Faltan {{ missingCategorySelectionCount }} por elegir.
             </span>
@@ -260,12 +263,32 @@
           <span v-if="result.remaining">Quedan {{ result.remaining }} sin analizar.</span>
         </v-alert>
 
+        <div v-if="hasSearched" class="ma-5 mb-0">
+          <v-select
+            v-model="previewFilter"
+            :items="previewFilterItems"
+            label="Mostrar transacciones"
+            prepend-inner-icon="mdi-filter-outline"
+            variant="outlined"
+            density="comfortable"
+            hide-details
+            data-testid="gmail-preview-filter"
+          />
+          <div class="text-caption text-medium-emphasis mt-2" role="status">
+            {{ filteredPreviews.length }} de {{ previews.length }} correos analizados
+          </div>
+          <div v-if="previewFilter === 'lowAIConfidence'" class="text-caption text-medium-emphasis mt-1">
+            Sugerencias originales de IA con confianza baja en la categoría.
+          </div>
+        </div>
+
         <div class="controlcash-emails-table-scroll">
           <v-data-table
+            v-model:page="previewPage"
             class="controlcash-table controlcash-emails-table"
             density="comfortable"
             :headers="headers"
-            :items="previews"
+            :items="filteredPreviews"
             :items-per-page="15"
             :loading="loading"
             loading-text="Analizando correos y preparando transacciones..."
@@ -417,8 +440,8 @@
           Confirmar importación
         </v-card-title>
         <v-card-text class="px-5 pt-5">
-          Se crearán {{ importablePreviews.length }} transacciones con las categorías mostradas en
-          la tabla. Firebase volverá a validar cada correo y omitirá los duplicados.
+          Se crearán {{ importablePreviews.length }} transacciones con las categorías elegidas,
+          incluidas las ocultas por el filtro. Firebase volverá a validar cada correo y omitirá los duplicados.
         </v-card-text>
         <v-card-actions class="px-5 pb-5">
           <v-spacer />
@@ -510,7 +533,8 @@
 
 <script setup>
 import { formatMoney } from '../utils/moneyFormatter.js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { gmailPreviewFilters, matchesGmailPreviewFilter } from '../utils/gmailPreviewFilters.js'
 import { useDisplay } from 'vuetify'
 
 import GmailFilterRulesPanel from '../components/gmail/GmailFilterRulesPanel.vue'
@@ -545,6 +569,8 @@ const bodyLoading = ref(false)
 const bodyError = ref('')
 const emailHtmlCache = new Map()
 const categorySelections = ref({})
+const previewFilter = ref('all')
+const previewPage = ref(1)
 const changedCategorySelections = ref(new Set())
 
 const headers = [
@@ -581,6 +607,17 @@ const expenseCategoryItems = computed(() => expenseCategories.value.map((categor
 const activeExpenseCategoryIds = computed(() =>
   new Set(expenseCategories.value.map((category) => category.id)),
 )
+const filteredPreviews = computed(() => previews.value.filter((preview) =>
+  matchesGmailPreviewFilter(preview, previewFilter.value, categorySelections.value, activeExpenseCategoryIds.value),
+))
+const previewFilterItems = computed(() => gmailPreviewFilters.map((filter) => ({
+  ...filter,
+  title: `${filter.title} (${previews.value.filter((preview) =>
+    matchesGmailPreviewFilter(preview, filter.value, categorySelections.value, activeExpenseCategoryIds.value),
+  ).length})`,
+})))
+watch([previewFilter, result], () => { previewPage.value = 1 })
+
 const importablePreviews = computed(() => previews.value.filter(canChooseCategory))
 const missingCategorySelectionCount = computed(() =>
   importablePreviews.value.filter((preview) =>
@@ -886,7 +923,9 @@ function handleRulesChanged() {
 }
 
 function getEmptyResultsMessage() {
-  return 'Ningún correo del periodo coincide con tus reglas activas.'
+  return previews.value.length && previewFilter.value !== 'all'
+    ? 'No hay transacciones para este filtro.'
+    : 'Ningún correo del periodo coincide con tus reglas activas.'
 }
 
 function buildIsolatedEmailDocument(html) {

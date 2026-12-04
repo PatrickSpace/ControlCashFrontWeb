@@ -98,3 +98,12 @@ incluidos los anteriores. El consumo se calcula con los gastos del mes consultad
 Los antiguos campos `month` y `year` se ignoran. Si existen copias de una categoría,
 se utiliza la configuración editada más recientemente, sin sumar sus límites;
 al editar o eliminar se actualizan o eliminan sus copias de forma atómica.
+
+## Filtros de vista previa de correos
+
+La vista previa permite mostrar todos los correos, transacciones sin categoría
+válida o sugerencias originales de IA con confianza baja (`category.source: ai`,
+`category.confidence: low`). No se usa la confianza del parser bancario. Las
+selecciones manuales actualizan el filtro sin categoría; los filtros no borran
+selecciones ni cambian el lote de importación. El botón y la confirmación
+indican que se importan todas las transacciones preparadas, incluidas las ocultas.

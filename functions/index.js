@@ -109,8 +109,12 @@ const DEFAULT_GMAIL_QUERY = [
 ].join(" ");
 const gmailAccessTokenCache = new Map();
 
-// This hook runs only when Auth creates an account, including Google sign-up.
+// Firebase identifies the verified sign-in method in the event type.
 exports.validateRegistrationEmail = beforeUserCreated(async (event) => {
+  const appleSignUpEvent =
+    "providers/cloud.auth/eventTypes/user.beforeCreate:apple.com";
+  if (event.eventType === appleSignUpEvent) return;
+
   await assertRegistrationAllowed(event.data, db);
 });
 

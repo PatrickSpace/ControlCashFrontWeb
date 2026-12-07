@@ -2,14 +2,16 @@
 
 `validateRegistrationEmail` es una Firebase Auth blocking function de segunda
 generación que se ejecuta en `beforeUserCreated`. Consulta Firestore antes de que
-Firebase Authentication guarde una cuenta o entregue una sesión nueva.
+Firebase Authentication guarde una cuenta con correo o Google.
 
 - Correo y contraseña: valida el correo al crear la cuenta.
 - Google: valida el correo en el primer acceso que crea una cuenta, tanto desde
   **Ingresar** como desde **Crear cuenta**.
+- Apple: el registro está abierto, también con «Ocultar mi correo».
 - Cuentas existentes: el inicio de sesión no consulta la lista. Desautorizar un
   correo no bloquea una cuenta que ya existe.
-- Si falta el correo, no está habilitado o la lista está vacía, rechaza el alta.
+- Para las altas sujetas a la lista, se rechaza el registro si falta el correo,
+  no está habilitado o la lista está vacía.
   Si falla Firestore, el registro también falla; nunca se permite por defecto.
 
 No se usa `beforeUserSignedIn` ni una comprobación posterior que cree la cuenta
@@ -123,6 +125,7 @@ Después de activar el trigger, comprueba con cuentas de prueba:
 | Correo no incluido o deshabilitado, alta con contraseña | Rechaza sin crear usuario en Auth |
 | Correo habilitado, primer acceso con Google | Crea la cuenta |
 | Correo no incluido o deshabilitado, primer acceso con Google | Rechaza sin crear usuario en Auth |
+| Primer acceso con Apple y correo privado fuera de la lista | Crea la cuenta |
 | Cuenta existente con contraseña, correo fuera de la lista | Inicia sesión |
 | Cuenta existente de Google, correo fuera de la lista | Inicia sesión |
 | Alta con mayúsculas en el correo permitido | Usa el permiso normalizado |

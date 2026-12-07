@@ -76,9 +76,9 @@ las colecciones del usuario.
 
 ## Seguridad
 
-- Las cuentas nuevas requieren un correo habilitado en `registrationAllowlist`.
-  La restricción se aplica en el servidor al registrarse con correo o Google;
-  los inicios de sesión de cuentas existentes no consultan esa lista. Consulta
+- Las altas con correo o Google requieren un correo habilitado en
+  `registrationAllowlist`. Las altas con Apple y los inicios de sesión de cuentas
+  existentes no consultan esa lista. Consulta
   la [configuración y activación](docs/registration-access.md).
 - No versionar access tokens, credenciales ni secretos OAuth.
 - Los access tokens de Gmail llegan desde la sesión activa de iOS.

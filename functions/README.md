@@ -464,6 +464,6 @@ correo, credenciales ni movimientos para bloquear tokens antiguos. Las reglas
 
 Firebase Authentication esta configurado con `signIn.allowDuplicateEmails=true`
 para impedir la vinculacion automatica entre proveedores por correo. Las
-cuentas conservan UIDs y datos separados. `validateRegistrationEmail` conserva
-la allowlist y acepta tambien el correo de `providerData`; una direccion privada
-de Apple necesita autorizacion explicita igual que cualquier otra direccion.
+cuentas conservan UIDs y datos separados. `validateRegistrationEmail` permite
+el registro con Apple, incluidas las direcciones privadas que genera Apple.
+Los registros con correo o Google siguen sujetos a la lista de acceso.

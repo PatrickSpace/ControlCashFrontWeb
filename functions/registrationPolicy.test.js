@@ -108,15 +108,26 @@ test("registers the restriction only before account creation", () => {
   }));
 });
 
-for (const enabled of [true, false]) {
-  test(`relay email requires allowlist enabled=${enabled}`, async () => {
-    const email = "private-test@privaterelay.appleid.com";
-    const user = {providerData: [{providerId: "apple.com", email}]};
-    const db = createDatabase([{email, enabled}]);
-    if (enabled) await assertRegistrationAllowed(user, db);
-    else {
-      await assert.rejects(assertRegistrationAllowed(user, db),
-          isRegistrationDenied);
-    }
+test("allows Apple registration with an unlisted relay email", async () => {
+  const {validateRegistrationEmail} = require("./index");
+  const result = await validateRegistrationEmail.run({
+    eventType: "providers/cloud.auth/eventTypes/user.beforeCreate:apple.com",
+    data: {
+      providerData: [{
+        providerId: "apple.com",
+        email: "private-test@privaterelay.appleid.com",
+      }],
+    },
   });
-}
+  assert.equal(result, undefined);
+});
+
+test("requires the allowlist for other sign-in methods", async () => {
+  const {validateRegistrationEmail} = require("./index");
+  for (const method of ["password", "google.com", "oidc.apple.com"]) {
+    await assert.rejects(validateRegistrationEmail.run({
+      eventType: "providers/cloud.auth/eventTypes/user.beforeCreate:" + method,
+      data: {providerData: [{providerId: "apple.com"}]},
+    }), isRegistrationDenied);
+  }
+});

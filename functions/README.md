@@ -173,6 +173,13 @@ devuelve confianza alta. Actualmente se reconocen:
   opcional porque no aparece en las plantillas observadas. Si falta un campo
   crítico devuelve `missing-fields` y no permite la importación automática.
 
+- Scotiabank: remitente `alertas@scotiabank.com.pe` y asunto exacto
+  `Notificación de Consumo - Scotiabank`. Reconoce la frase de consumo
+  confirmado con últimos cuatro dígitos, importe, moneda, comercio, día/mes y
+  hora. Si no hay año, lo infiere de la recepción de Gmail en Lima, incluido el
+  cambio de año; rechaza fechas incoherentes, importes ambiguos, avisos no
+  compatibles y plantillas incompletas. No requiere número de operación.
+
 El parser generico sigue disponible como diagnostico, pero sus resultados se
 marcan `needs-review` y no crean transacciones.
 

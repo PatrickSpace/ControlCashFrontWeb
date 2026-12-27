@@ -14,6 +14,12 @@ const SIP_PARSER = Object.freeze({
   id: "sip-card-consumption",
   version: 2,
 });
+const SCOTIA_PARSER = Object.freeze({
+  id: "scotiabank-card-consumption",
+  version: 1,
+});
+const SCOTIA_SENDER = "alertas@scotiabank.com.pe";
+const SCOTIA_SUBJECT = "notificacion de consumo - scotiabank";
 const SIP_SENDER = "no-reply@servicioalcliente.sip.pe";
 const SIP_SUBJECT = "sip, realizaste un consumo con tu tarjeta de credito sip";
 const SIP_NON_EXPENSE_EVENT = new RegExp(
@@ -45,6 +51,7 @@ const SPANISH_MONTHS = Object.freeze({
 function parseBankExpense(context) {
   if (isBbvaConsumption(context)) return parseBbvaConsumption(context);
   if (isBcpConsumption(context)) return parseBcpConsumption(context);
+  if (isScotiaConsumption(context)) return parseScotiaConsumption(context);
   if (isSipConsumption(context)) return parseSipConsumption(context);
   return null;
 }
@@ -156,6 +163,94 @@ function parseBcpConsumption(context) {
     ...fields,
     bank: "BCP",
   });
+}
+
+function isScotiaConsumption(context) {
+  const from = cleanText(context && context.from);
+  const angleAddress = from.match(/<([^<>]+)>$/);
+  const bareAddress = from.match(/(?:^|\s)([A-Z0-9._%+-]+@[A-Z0-9.-]+)$/i);
+  const address = angleAddress ? angleAddress[1].trim().toLowerCase() :
+    (bareAddress ? bareAddress[1].toLowerCase() : "");
+  return address === SCOTIA_SENDER &&
+    normalizeLookupText(context && context.subject) === SCOTIA_SUBJECT;
+}
+
+function parseScotiaConsumption(context) {
+  const html = context && context.htmlBody;
+  const bodyText = context && context.bodyText;
+  const source = cleanText(html ? htmlToTextTokens(html).join(" ") : bodyText);
+  // Restrict extraction to the bank's explicit approved-consumption sentence.
+  const pattern = new RegExp(
+      "Has realizado un consumo con tu Tarjeta de Cr[eé]dito de Scotiabank " +
+      "que termina en (\\d{4}) por " +
+      "(S/\\.?|PEN|US\\$|USD|\\$)\\s*([0-9][0-9.,]*) en " +
+      "(.{2,120}?) el (\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))? " +
+      "a las (\\d{1,2}:\\d{2}(?::\\d{2})?)(?:\\s*([ap]m))?" +
+      "(?=\\s*(?:[.]|$))",
+      "gi",
+  );
+  const matches = Array.from(new Map(
+      Array.from(source.matchAll(pattern), (match) => [match[0], match]),
+  ).values());
+  if (matches.length !== 1) {
+    return extractionFailure(SCOTIA_PARSER, "missing-fields", ["template"]);
+  }
+  const match = matches[0];
+  if (SIP_NON_EXPENSE_EVENT.test(normalizeLookupText(source))) {
+    return extractionFailure(SCOTIA_PARSER, "unsupported-event", ["eventType"]);
+  }
+  // Reject malformed separators instead of silently interpreting them.
+  const amountPatterns = [
+    /^\d+(?:[.,]\d{2})?$/,
+    /^\d{1,3}(?:,\d{3})+(?:\.\d{2})?$/,
+    /^\d{1,3}(?:\.\d{3})+(?:,\d{2})?$/,
+  ];
+  const amount = amountPatterns.some((item) => item.test(match[3])) ?
+    parseNumber(match[3]) : null;
+  const fields = {
+    amount,
+    bank: "Scotiabank",
+    bankOperationId: null,
+    cardLastFour: match[1],
+    currency: parseCurrency(match[2]),
+    date: parseScotiaDate(match[5], match[6], match[7], context.receivedAt),
+    merchant: cleanMerchant(match[4]),
+    time: parseFlexibleTime(match[8] + (match[9] || "")),
+  };
+  const missingFields = listMissingFields({
+    amount: fields.amount,
+    cardLastFour: fields.cardLastFour,
+    currency: fields.currency,
+    date: fields.date,
+    merchant: fields.merchant,
+    time: fields.time,
+  });
+  if (missingFields.length > 0) {
+    return extractionFailure(SCOTIA_PARSER, "missing-fields", missingFields);
+  }
+  return extractionSuccess(SCOTIA_PARSER, fields);
+}
+
+function parseScotiaDate(day, month, year, receivedAt) {
+  // The observed alerts omit the year. Anchor it to Gmail receipt in Lima,
+  // including a recent December purchase delivered on January 1.
+  if (!receivedAt) return null;
+  const received = new Date(receivedAt);
+  if (!Number.isFinite(received.getTime())) return null;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(received).map((part) => [part.type, part.value]));
+  const receiptDate = [parts.year, parts.month, parts.day].join("-");
+  let date = toIsoDate(year || parts.year, month, day);
+  if (!year && date && date > receiptDate) {
+    date = toIsoDate(Number(parts.year) - 1, month, day);
+  }
+  if (!date || date > receiptDate) return null;
+  const age = (Date.parse(receiptDate) - Date.parse(date)) / 86400000;
+  return age <= 7 ? date : null;
 }
 
 function parseSipConsumption(context) {
@@ -561,12 +656,15 @@ module.exports = {
   BCP_PARSER,
   BBVA_PARSER,
   SIP_PARSER,
+  SCOTIA_PARSER,
   htmlToTextTokens,
   isBcpConsumption,
   isBbvaConsumption,
   isSipConsumption,
+  isScotiaConsumption,
   parseBankExpense,
   parseBcpConsumption,
   parseBbvaConsumption,
   parseSipConsumption,
+  parseScotiaConsumption,
 };

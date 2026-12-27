@@ -22,7 +22,7 @@ consultar una ventana movil de 1 a 60 dias, configurar reglas de filtrado por
 usuario, previsualizar la categoria del gasto y revisar el HTML de cada correo
 en un iframe aislado. En **Configuración > Categorías de correos** se definen
 coincidencias deterministas por comercio; si ninguna coincide, se selecciona
-la categoría manualmente. Los servicios externos de IA están desactivados.
+la categoría manualmente. La IA es opcional y está desactivada por defecto. Solo puede activarse con consentimiento separado cuando el servicio esté configurado.
 
 Comandos habituales:
 

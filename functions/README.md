@@ -148,11 +148,7 @@ La categoria se resuelve en este orden:
 
 1. Primera regla activa que coincida desde
    `users/{uid}/gmailCategoryRules`, ordenada por prioridad ascendente.
-2. Si no coincide ninguna regla, el usuario selecciona manualmente una
-   categoria activa en la vista previa. La IA externa esta desactivada tanto
-   para importaciones manuales como para tareas programadas.
-
-No se envian datos a OpenAI ni a otros servicios externos de IA. Una transaccion no
+2. Si no coincide una regla, la IA puede sugerir una categoría únicamente con consentimiento vigente y el indicador global habilitado. Solo se envían nombre del comercio y etiquetas numeradas de categorías; jamás correos, datos de tarjeta, cuenta, identificadores, importes o fechas. Confianza media/baja exige revisión manual, mientras que una respuesta ambigua, un fallo o una cuota agotada deja el gasto pendiente. Una transaccion no
 se escribe si no tiene un `categoryId` valido. Para la importacion definitiva,
 el frontend envia exclusivamente los correos revisados junto con la categoria
 elegida para cada uno. La Function comprueba que todos sigan dentro del periodo,
@@ -220,9 +216,9 @@ La sincronizacion automatica solo escribe correos que tengan:
 
 - Parser bancario especifico con confianza alta.
 - Tarjeta o cuenta asociada mediante una regla activa.
-- Categoria asignada por una regla del usuario.
+- Categoria asignada por una regla del usuario o por IA con confianza alta y consentimiento vigente.
 
-Los correos ambiguos, incompletos o sin categoria asignada por una regla no se
+Los correos ambiguos, incompletos o sin categoria válida no se
 importan y permanecen disponibles para revision desde la vista Correos. Cada
 conexion conserva `lastSyncAt`, `lastSyncStatus`, `lastSyncResult`,
 `lastSyncError` y `lastSuccessfulSyncAt` para diagnostico.
@@ -250,8 +246,7 @@ indica cuántas transacciones se registraron, cuántas siguen pendientes de
 registro y cuántas de las registradas quedaron sin categoría o tienen origen
 de clasificación `ai`. Las pendientes son transacciones detectadas con
 confianza alta en la ventana de 24 horas que siguen sin registrarse al terminar.
-Los gastos sin categoría asignada por una regla quedan pendientes en Correos.
-La IA externa está desactivada. En Transacciones, el filtro Clasificación → IA
+Los gastos sin categoría de regla o IA válida quedan pendientes en Correos. En Transacciones, el filtro Clasificación → IA
 permite identificar movimientos existentes con ese origen registrado. El aviso
 indica si los resultados son parciales. Al tocarlo se abre Correos. APNs agrupa
 reintentos de la misma ejecución para ese usuario.
@@ -353,7 +348,7 @@ Confirmar una categoría sugerida por una regla conserva su origen y nombre;
 elegir una categoría diferente registra origen manual. La confirmación queda
 separada en `gmailCategoryReviewed`. La confianza original de IA se conserva;
 una confirmación explícita permite importar una sugerencia de confianza baja
-sin convertir su origen en manual. Este cambio no activa proveedores de IA.
+sin convertir su origen en manual. El uso de IA requiere consentimiento vigente y configuración de producción.
 
 ## Parsers
 
@@ -399,7 +394,7 @@ functions/
 ├── gmailFilterRules.test.js    Pruebas del filtrado configurable
 ├── gmailMessages.js            Ventana temporal y contenido MIME
 ├── gmailMessages.test.js       Pruebas de consulta y mensajes
-├── openAiCategoryClassifier.js Entrada desactivada; nunca hace solicitudes externas
+├── openAiCategoryClassifier.js Clasificador opcional, protegido por consentimiento y cuota
 ├── openAiCategoryClassifier.test.js
 ├── gmailParsers.js             Parsers y seleccion de tarjeta
 ├── gmailParsers.test.js        Pruebas puras sin servicios reales
@@ -474,3 +469,7 @@ para impedir la vinculacion automatica entre proveedores por correo. Las
 cuentas conservan UIDs y datos separados. `validateRegistrationEmail` permite
 el registro con Apple, incluidas las direcciones privadas que genera Apple.
 Los registros con correo o Google siguen sujetos a la lista de acceso.
+
+## Categorización IA opcional
+
+La configuración se comparte por cuenta con iOS y web. En web, Configuración → Categorías de correos presenta el consentimiento explícito y la retirada. El backend expone getGmailAiSettings y setGmailAiConsent, autenticadas; el consentimiento versionado queda en la conexión de Gmail del usuario, no en datos públicos. Desconectar Gmail lo elimina. El máximo inicial es 30 solicitudes por conexión/día Lima, con caché por comercio dentro del lote y sin reintentos del proveedor. GPT-6 Luna, Responses API, store:false, sin herramientas ni datos de respuesta persistente; los errores no incluyen texto de la petición/respuesta. Las etiquetas dudosas requieren revisión y los datos derivados de Gmail se usan únicamente para esa función visible. El servicio permanece deshabilitado por defecto (GMAIL_AI_ENABLED=false). Confirmar los términos de tratamiento del proveedor, ausencia de entrenamiento, requisitos Google OAuth/seguridad y consentimiento/App Store antes de activar. Configurar OPENAI_API_KEY como secreto del proyecto, no en Git, y validar acceso/billing con un caso completamente ficticio. Habilitar únicamente tras desplegar la UI y política de privacidad y verificar la versión iOS o distribuir la actualización de consentimiento. Desplegar las dos callables de configuración y las dos funciones importGmailExpenseTransactions/syncGmailExpensesScheduled sin modificar Scheduler. Nunca cambiar la política de usuarios sin opción de rechazo ni activar consentimiento masivo. Si hay un problema, desactivar GMAIL_AI_ENABLED y desplegar solo estas funciones; reglas y selección manual siguen activas.

@@ -10,10 +10,23 @@
     :prepare-payload="preparePayload"
     singular-title="regla de categoría"
     :store="rulesStore"
-    subtitle="La primera coincidencia asigna una categoría. Si ninguna coincide, selecciona la categoría manualmente."
+    subtitle="Las reglas tienen prioridad. La IA es opcional; también puedes elegir categorías manualmente."
     title="Categorías de correos"
   >
     <template #filters>
+      <v-card class="mb-4" variant="outlined">
+        <v-card-title>Categorización con IA</v-card-title>
+        <v-card-text>
+          <p>Si no coincide ninguna regla, ControlCash puede enviar a OpenAI solo el nombre del comercio y los nombres de las categorías permitidas para sugerir una categoría. No se envían importes, tarjeta, cuenta, fechas, correo completo ni identificadores. Se usa también en la sincronización programada. Las respuestas dudosas quedan pendientes de revisión. OpenAI puede conservar registros de seguridad hasta 30 días, salvo excepciones aplicables.</p>
+          <p class="mt-2"><a href="/privacidad/" target="_blank" rel="noopener noreferrer">Política de privacidad</a></p>
+          <v-alert v-if="aiError" type="warning" density="compact" class="mt-3">{{ aiError }}</v-alert>
+          <p v-if="aiSettings" class="mt-3">{{ aiSettings.enabled ? "Consentimiento activo" : "Consentimiento no concedido" }} · {{ aiSettings.available ? "Servicio disponible" : "Servicio todavía no disponible" }}</p>
+          <p v-if="aiSettings && !aiSettings.connected">Conecta Gmail desde Correos primero.</p>
+          <p v-if="aiSettings && aiSettings.version !== '2026-12-v1'" class="mt-3">Actualiza la app para revisar el consentimiento vigente.</p>
+          <v-btn v-if="aiSettings?.enabled" class="mt-3" variant="outlined" :loading="aiBusy" @click="saveAi(false)">Retirar consentimiento</v-btn>
+          <v-btn v-else-if="aiSettings?.available && aiSettings?.connected && aiSettings?.version === '2026-12-v1'" class="mt-3" color="primary" :loading="aiBusy" @click="saveAi(true)">Acepto compartir estos datos con OpenAI</v-btn>
+        </v-card-text>
+      </v-card>
       <v-alert
         :color="expenseCategories.length ? 'info' : 'warning'"
         density="comfortable"
@@ -33,7 +46,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { httpsCallable } from 'firebase/functions'
+import { functions } from '../firebase'
 
 import CrudPage from '../components/crud/CrudPage.vue'
 import { useCategoriesStore } from '../stores/categories'
@@ -44,6 +59,29 @@ import { formRules } from '../utils/formRules'
 const categoriesStore = useCategoriesStore()
 const rulesStore = useGmailCategoryRulesStore()
 const createDefaults = createEmptyGmailCategoryRule()
+const aiSettings = ref(null)
+const aiBusy = ref(false)
+const aiError = ref('')
+const getAi = httpsCallable(functions, 'getGmailAiSettings')
+const setAi = httpsCallable(functions, 'setGmailAiConsent')
+
+async function loadAi() {
+  aiBusy.value = true
+  aiError.value = ''
+  try { aiSettings.value = (await getAi()).data }
+  catch { aiSettings.value = null; aiError.value = 'No se pudo verificar el estado de IA. Inténtalo de nuevo más tarde.' }
+  finally { aiBusy.value = false }
+}
+
+async function saveAi(enabled) {
+  aiBusy.value = true
+  aiError.value = ''
+  try {
+    await setAi({ enabled, version: '2026-12-v1' })
+    await loadAi()
+  } catch { aiError.value = 'No se pudo guardar tu elección. Vuelve a intentarlo.' }
+  finally { aiBusy.value = false }
+}
 
 const expenseCategories = computed(() =>
   categoriesStore.activeCategories.filter((category) =>
@@ -104,6 +142,7 @@ const fields = [
 
 onMounted(() => {
   categoriesStore.fetchAll()
+  loadAi()
 })
 
 function formatRow(rule) {

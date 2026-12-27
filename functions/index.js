@@ -17,7 +17,10 @@ const {assertRegistrationAllowed} = require("./registrationPolicy");
 const {createAccountDeletionHandler, DELETIONS_COLLECTION} =
   require("./accountDeletion");
 const logger = require("firebase-functions/logger");
-const {defineSecret, defineString} = require("firebase-functions/params");
+const {defineBoolean, defineSecret, defineString} =
+  require("firebase-functions/params");
+const {AI_CONSENT_VERSION, AI_MODEL, DAILY_LIMIT, classifyExpenseWithOpenAI,
+  hasAiConsent, nextQuotaState} = require("./openAiCategoryClassifier");
 const {
   GenericProvisionalEmailParser,
   selectParser,
@@ -87,6 +90,8 @@ const PUSH_DEVICES_COLLECTION = "pushDevices";
 const TRANSACTIONS_COLLECTION = "transactions";
 const GOOGLE_OAUTH_CLIENT_ID = defineString("GOOGLE_OAUTH_CLIENT_ID");
 const GOOGLE_OAUTH_CLIENT_SECRET = defineSecret("GOOGLE_OAUTH_CLIENT_SECRET");
+const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
+const GMAIL_AI_ENABLED = defineBoolean("GMAIL_AI_ENABLED", {default: false});
 const GMAIL_TOKEN_ENCRYPTION_KEY = defineSecret(
     "GMAIL_TOKEN_ENCRYPTION_KEY",
 );
@@ -147,6 +152,51 @@ exports.getGmailConnectionStatus = onCall(async (request) => {
         data && data.status === "reauthorization_required",
     ),
   };
+});
+
+exports.getGmailAiSettings = onCall(async (request) => {
+  await assertAuthenticated(request);
+  const ref = getGmailConnectionDocument(request.auth.uid);
+  const connection = await ref.get();
+  const data = connection.exists ? connection.data() : null;
+  return {
+    available: GMAIL_AI_ENABLED.value(),
+    connected: Boolean(data && data.status === "connected"),
+    enabled: Boolean(data && data.aiConsentEnabled === true),
+    version: AI_CONSENT_VERSION,
+    dailyLimit: DAILY_LIMIT,
+    model: AI_MODEL,
+  };
+});
+
+exports.setGmailAiConsent = onCall(async (request) => {
+  await assertAuthenticated(request);
+  const data = request.data || {};
+  if (typeof data.enabled !== "boolean" ||
+      Object.keys(data).some((key) => !["enabled", "version"].includes(key)) ||
+      (data.enabled && data.version !== AI_CONSENT_VERSION)) {
+    throw new HttpsError("invalid-argument", "Consentimiento inválido.");
+  }
+  if (data.enabled && !GMAIL_AI_ENABLED.value()) {
+    throw new HttpsError("failed-precondition", "IA no disponible todavía.");
+  }
+  const uid = request.auth.uid;
+  const ref = getGmailConnectionDocument(uid);
+  await db.runTransaction(async (transaction) => {
+    await assertAccountActive(uid, transaction);
+    const connection = await transaction.get(ref);
+    if (!connection.exists ||
+        data.enabled && connection.get("status") !== "connected") {
+      if (!data.enabled) return;
+      throw new HttpsError("failed-precondition", "Conecta Gmail primero.");
+    }
+    transaction.update(ref, {
+      aiConsentEnabled: data.enabled,
+      aiConsentVersion: data.enabled ? AI_CONSENT_VERSION : null,
+      aiConsentUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  });
+  return {enabled: data.enabled};
 });
 
 exports.connectGmail = onCall({
@@ -409,6 +459,7 @@ exports.importGmailExpenseTransactions = onCall({
   secrets: [
     GOOGLE_OAUTH_CLIENT_SECRET,
     GMAIL_TOKEN_ENCRYPTION_KEY,
+    OPENAI_API_KEY,
   ],
   timeoutSeconds: 540,
 }, handleGmailExpenseTransactions);
@@ -587,10 +638,13 @@ async function handleGmailExpenseTransactions(request, options = {}) {
             if (parserReady && association && !duplicate) {
               try {
                 if (selectedImport) {
+                  // Explicit manual choice must work even if IA is down.
                   const suggestion = await getExpenseCategoryAssignment({
+                    cache: categoryCache,
                     context: categorizationContext,
                     transaction: parsed.transaction,
-                  });
+                    uid,
+                  }).catch(() => null);
                   category = categoryAssignmentForImport(
                       selectedImport.categoryId,
                       categorizationContext.categories,
@@ -601,6 +655,7 @@ async function handleGmailExpenseTransactions(request, options = {}) {
                     cache: categoryCache,
                     context: categorizationContext,
                     transaction: parsed.transaction,
+                    uid,
                   });
                 }
               } catch (error) {
@@ -781,6 +836,7 @@ exports.syncGmailExpensesScheduled = onSchedule({
   secrets: [
     GOOGLE_OAUTH_CLIENT_SECRET,
     GMAIL_TOKEN_ENCRYPTION_KEY,
+    OPENAI_API_KEY,
   ],
   timeZone: "America/Lima",
   timeoutSeconds: 1800,
@@ -1834,10 +1890,43 @@ async function loadGmailCategorizationContext(uid) {
   return {categories, rules};
 }
 
-async function getExpenseCategoryAssignment({context, transaction}) {
+async function getExpenseCategoryAssignment({
+  cache, context, transaction, uid,
+}) {
   const rule = findMatchingCategoryRule(transaction, context.rules);
-  // No external AI requests. Unmatched expenses require a manual category.
-  return rule ? categoryAssignmentFromRule(rule) : null;
+  if (rule) return categoryAssignmentFromRule(rule);
+  if (!GMAIL_AI_ENABLED.value()) return null;
+  const ref = getGmailConnectionDocument(uid);
+  const stillAuthorized = async () => {
+    await assertAccountActive(uid);
+    const connection = await ref.get();
+    return connection.exists && hasAiConsent(connection.data());
+  };
+  if (!(await stillAuthorized())) return null;
+  const cacheKey = transaction.merchant;
+  if (cache && cache.has(cacheKey)) return cache.get(cacheKey);
+  const authorize = () => db.runTransaction(async (tx) => {
+    await assertAccountActive(uid, tx);
+    const connection = await tx.get(ref);
+    if (!connection.exists) return false;
+    const day = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Lima", year: "numeric", month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const quota = nextQuotaState(connection.data(), day);
+    if (!quota) return false;
+    tx.update(ref, quota);
+    return true;
+  });
+  const classification = classifyExpenseWithOpenAI({
+    apiKey: OPENAI_API_KEY.value(),
+    categories: context.categories,
+    transaction,
+    authorize,
+    stillAuthorized,
+  });
+  if (cache) cache.set(cacheKey, classification);
+  return classification;
 }
 
 function isRuleAssociationValid(rule, associationIds) {

@@ -6,6 +6,8 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const test = require("node:test");
+const {parseGmailExpense} = require("./gmailExpenseParser");
+const {buildExpensePreview} = require("./gmailExpensePreview");
 const {
   parseBankExpense,
   parseBcpConsumption,
@@ -192,4 +194,97 @@ test("rejects reversed SIP events", () => {
   });
 
   assert.equal(result.status, "unsupported-event");
+});
+
+test("extracts the observed Scotiabank sentence with receipt year in Lima", () => {
+  const context = scotiaContext("S/ 43.50", "TIENDA DEMO", "26/12", "19:50");
+  const result = parseBankExpense(context);
+  assert.equal(result.status, "parsed");
+  assert.equal(result.confidence, "high");
+  assert.deepEqual(result.transaction, {
+    amount: 43.5, bank: "Scotiabank", bankOperationId: null,
+    cardLastFour: "1234", currency: "PEN", date: "2026-12-26",
+    description: "TIENDA DEMO", merchant: "TIENDA DEMO",
+    parserId: "scotiabank-card-consumption",
+    parserVersion: "scotiabank-card-consumption-v1", time: "19:50:00",
+  });
+});
+
+function scotiaContext(amount, merchant, date, time, extra = {}) {
+  return {
+    from: "Scotiabank Avisos <alertas@scotiabank.com.pe>",
+    subject: "Notificación de Consumo - Scotiabank",
+    receivedAt: "2026-12-27T00:55:00.000Z",
+    htmlBody: "<p>Has realizado un consumo con tu Tarjeta de Crédito de Scotiabank " +
+      "que termina en 1234 por " + amount + " en " + merchant + " el " +
+      date + " a las " + time + ".</p><p>Si no reconoces la operación, llama al banco.</p>",
+    ...extra,
+  };
+}
+
+test("supports USD, thousands, inline markup and December rollover", () => {
+  const context = scotiaContext("US$ 1,234.56", "<b>COMERCIO DEMO</b>",
+      "31/12", "11:59 pm", {receivedAt: "2027-01-01T05:05:00.000Z"});
+  const result = parseBankExpense(context);
+  assert.equal(result.status, "parsed");
+  assert.equal(result.transaction.amount, 1234.56);
+  assert.equal(result.transaction.currency, "USD");
+  assert.equal(result.transaction.date, "2026-12-31");
+  assert.equal(result.transaction.merchant, "COMERCIO DEMO");
+  assert.equal(result.transaction.time, "23:59:00");
+});
+
+test("rejects invalid date, time, amount and missing receipt timestamp", () => {
+  for (const context of [
+    scotiaContext("S/ 43.50", "TIENDA DEMO", "31/02", "19:50"),
+    scotiaContext("S/ 43.50", "TIENDA DEMO", "26/12", "25:01"),
+    scotiaContext("S/ 4,3.50", "TIENDA DEMO", "26/12", "19:50"),
+    scotiaContext("S/ 0.00", "TIENDA DEMO", "26/12", "19:50"),
+    scotiaContext("S/ 43.50", "TIENDA DEMO", "26/12", "19:50", {receivedAt: null}),
+    scotiaContext("S/ 43.50", "TIENDA DEMO", "20/11", "19:50"),
+  ]) {
+    assert.equal(parseBankExpense(context).status, "missing-fields");
+  }
+});
+
+test("does not accept an unrelated sender or subject or fallback for incomplete recognized email", () => {
+  const context = scotiaContext("S/ 43.50", "TIENDA DEMO", "26/12", "19:50");
+  assert.equal(parseBankExpense({...context, from: "alertas@scotiabank.com.pe <spoof@example.com>"}), null);
+  assert.equal(parseBankExpense({...context, subject: "Promoción Scotiabank"}), null);
+  assert.equal(parseBankExpense({...context, htmlBody: "<p>Compra por S/ 43.50</p>"}).status, "missing-fields");
+  assert.equal(parseBankExpense({...context, htmlBody: context.htmlBody + "<p>Consumo reversado</p>"}).status, "unsupported-event");
+});
+
+test("rejects conflicting consumption sentences and accepts text-only template", () => {
+  const context = scotiaContext("S/ 43.50", "TIENDA DEMO", "26/12", "19:50");
+  const conflicting = {...context, htmlBody: context.htmlBody +
+    scotiaContext("S/ 52.50", "OTRA TIENDA", "26/12", "19:50").htmlBody};
+  assert.equal(parseBankExpense(conflicting).status, "missing-fields");
+  const text = context.htmlBody.replace(/<[^>]+>/g, " ");
+  assert.equal(parseBankExpense({...context, htmlBody: "", bodyText: text}).status, "parsed");
+});
+
+test("Scotiabank reaches the shared preview flow only with a valid association and category", () => {
+  const email = {
+    id: "synthetic-1",
+    from: "alertas@scotiabank.com.pe",
+    subject: "Notificación de Consumo - Scotiabank",
+    receivedAt: "2026-12-27T00:55:00.000Z",
+  };
+  const parsed = parseGmailExpense(scotiaContext(
+      "S/ 43.50", "TIENDA DEMO", "26/12", "19:50",
+  ));
+  const args = {
+    email, parsed, matchedRule: {id: "scotia", name: "Scotiabank"},
+    category: {id: "demo", name: "Demo", source: "rule", confidence: "high"},
+    association: {cardId: "synthetic-card", accountId: null, paymentMethod: "credit"},
+  };
+  assert.equal(buildExpensePreview(args).status, "ready");
+  assert.equal(buildExpensePreview({...args, duplicate: true}).status, "duplicate");
+  assert.equal(buildExpensePreview({...args, association: null}).status, "missing-association");
+  const spoof = parseGmailExpense(scotiaContext(
+      "S/ 43.50", "TIENDA DEMO", "26/12", "19:50",
+      {from: "alertas@scotiabank.com.pe <spoof@example.com>"},
+  ));
+  assert.notEqual(spoof.confidence, "high");
 });
